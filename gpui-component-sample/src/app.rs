@@ -3,7 +3,7 @@ use gpui::{
     Styled as _, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_component::{
-    ActiveTheme as _, IconName, StyledExt as _, Theme, ThemeMode,
+    ActiveTheme as _, IconName, StyledExt as _, Theme, ThemeMode, TitleBar,
     button::{Button, ButtonVariants as _},
     h_flex,
     sidebar::{
@@ -150,10 +150,18 @@ impl Render for Gallery {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let title: SharedString = self.active.label().into();
 
-        h_flex()
-            .size_full()
-            .bg(cx.theme().background)
-            .text_color(cx.theme().foreground)
+        // OS 標準のタイトルバーは透明にして、テーマに追従する TitleBar を自前で描画する
+        let title_bar = TitleBar::new().child(
+            div()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child("GPUI Component Sample"),
+        );
+
+        let body = h_flex()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .child(self.render_sidebar(cx))
             .child(
                 v_flex()
@@ -193,6 +201,13 @@ impl Render for Gallery {
                             .p_4()
                             .child(self.render_page()),
                     ),
-            )
+            );
+
+        v_flex()
+            .size_full()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .child(title_bar)
+            .child(body)
     }
 }

@@ -17,6 +17,7 @@
 
 - `Sidebar` の折りたたみ（`SidebarToggleButton`）
 - ライト / ダークテーマの切り替え（`Theme::change`）
+- テーマに追従するカスタムタイトルバー（`TitleBar` + `TitleBar::window_options()`）
 - トースト通知（`window.push_notification`）
 
 ## 動作環境
