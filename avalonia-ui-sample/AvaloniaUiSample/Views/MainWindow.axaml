@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:AvaloniaUiSample.ViewModels"
+        mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="720"
+        x:Class="AvaloniaUiSample.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="Avalonia UI コントロールサンプル"
+        Width="1100" Height="720"
+        MinWidth="640" MinHeight="480"
+        WindowStartupLocation="CenterScreen">
+
+  <DockPanel>
+    <!-- ヘッダー: ハンバーガーボタンでサイドメニューを開閉 -->
+    <Border DockPanel.Dock="Top"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            Padding="8">
+      <DockPanel>
+        <Button DockPanel.Dock="Left"
+                Content="☰"
+                FontSize="18"
+                Width="40" Height="36"
+                Command="{Binding TogglePaneCommand}"
+                ToolTip.Tip="メニューの開閉" />
+        <ToggleSwitch DockPanel.Dock="Right"
+                      OnContent="ダーク"
+                      OffContent="ライト"
+                      IsChecked="{Binding IsDarkTheme}" />
+        <TextBlock Text="Avalonia UI コントロールサンプル"
+                   FontSize="16" FontWeight="SemiBold"
+                   VerticalAlignment="Center"
+                   Margin="12,0" />
+      </DockPanel>
+    </Border>
+
+    <!-- サイドメニュー: SplitView の Pane にページ一覧を ListBox で表示 -->
+    <SplitView IsPaneOpen="{Binding IsPaneOpen}"
+               DisplayMode="CompactInline"
+               OpenPaneLength="220"
+               CompactPaneLength="56"
+               PaneBackground="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+      <SplitView.Pane>
+        <ListBox ItemsSource="{Binding Pages}"
+                 SelectedItem="{Binding SelectedPage}"
+                 Background="Transparent"
+                 Margin="0,8">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PageViewModelBase">
+              <StackPanel Orientation="Horizontal" Spacing="16" ToolTip.Tip="{Binding Title}">
+                <TextBlock Text="{Binding Icon}" FontSize="18" Width="24" TextAlignment="Center" />
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </SplitView.Pane>
+
+      <!-- 選択中の ViewModel を App.axaml の DataTemplates で View に変換して表示 -->
+      <ContentControl Content="{Binding SelectedPage}" Margin="24" />
+    </SplitView>
+  </DockPanel>
+</Window>

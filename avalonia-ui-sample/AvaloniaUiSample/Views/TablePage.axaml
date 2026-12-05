@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaUiSample.ViewModels"
+             xmlns:m="using:AvaloniaUiSample.Models"
+             x:Class="AvaloniaUiSample.Views.TablePage"
+             x:DataType="vm:TablePageViewModel">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock Classes="PageTitle" Text="テーブル (DataGrid)" />
+      <TextBlock Classes="PageDescription"
+                 Text="列ヘッダーのクリックでソート、セルのダブルクリックで編集できます。部署列は ComboBox、在宅列は CheckBox のテンプレート列です。" />
+
+      <!-- ツールバー -->
+      <WrapPanel Margin="0,0,0,12">
+        <TextBox Text="{Binding FilterText}"
+                 PlaceholderText="名前・部署でフィルター"
+                 Width="240" Margin="0,0,8,8" />
+        <Button Content="＋ 行を追加" Command="{Binding AddEmployeeCommand}" Margin="0,0,8,8" />
+        <Button Content="選択行を削除" Command="{Binding RemoveSelectedCommand}" Margin="0,0,8,8" />
+        <CheckBox Content="読み取り専用" IsChecked="{Binding IsReadOnly}" Margin="8,0,8,8" />
+      </WrapPanel>
+    </StackPanel>
+
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Summary}" Opacity="0.7" Margin="0,8,0,0" />
+
+    <DataGrid ItemsSource="{Binding Employees}"
+              SelectedItem="{Binding SelectedEmployee}"
+              IsReadOnly="{Binding IsReadOnly}"
+              AutoGenerateColumns="False"
+              CanUserSortColumns="True"
+              CanUserResizeColumns="True"
+              CanUserReorderColumns="True"
+              GridLinesVisibility="Horizontal"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="ID" Binding="{Binding Id}" IsReadOnly="True" Width="60" x:DataType="m:Employee" />
+        <DataGridTextColumn Header="名前" Binding="{Binding Name}" Width="*" x:DataType="m:Employee" />
+        <DataGridTemplateColumn Header="部署" Width="140" SortMemberPath="Department">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate x:DataType="m:Employee">
+              <TextBlock Text="{Binding Department}" VerticalAlignment="Center" Margin="12,0" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+          <DataGridTemplateColumn.CellEditingTemplate>
+            <DataTemplate x:DataType="m:Employee">
+              <ComboBox ItemsSource="{Binding $parent[DataGrid].((vm:TablePageViewModel)DataContext).DepartmentOptions}"
+                        SelectedItem="{Binding Department}"
+                        HorizontalAlignment="Stretch" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellEditingTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="年齢" Binding="{Binding Age}" Width="80" x:DataType="m:Employee" />
+        <DataGridTextColumn Header="入社日" Binding="{Binding JoinedAt, StringFormat={}{0:yyyy/MM/dd}}" IsReadOnly="True" Width="120" x:DataType="m:Employee" />
+        <DataGridCheckBoxColumn Header="在宅" Binding="{Binding IsRemote}" Width="80" x:DataType="m:Employee" />
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</UserControl>

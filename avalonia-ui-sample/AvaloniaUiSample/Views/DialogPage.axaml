@@ -1,0 +1,68 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaUiSample.ViewModels"
+             x:Class="AvaloniaUiSample.Views.DialogPage"
+             x:DataType="vm:DialogPageViewModel">
+  <!-- Panel で重ねて、オーバーレイダイアログをページの上に表示する -->
+  <Panel>
+    <ScrollViewer>
+      <StackPanel MaxWidth="800" HorizontalAlignment="Left">
+        <TextBlock Classes="PageTitle" Text="ダイアログ" />
+        <TextBlock Classes="PageDescription"
+                   Text="別ウィンドウのモーダルダイアログ (Window.ShowDialog)、OS 標準のファイル / フォルダ選択 (StorageProvider)、ウィンドウ内オーバーレイの 3 種類を試せます。" />
+
+        <TextBlock Classes="SectionTitle" Text="モーダルダイアログ (Window.ShowDialog)" />
+        <WrapPanel>
+          <Button Content="メッセージ" Command="{Binding ShowMessageCommand}" Margin="0,0,8,8" />
+          <Button Content="確認 (OK / キャンセル)" Command="{Binding ShowConfirmCommand}" Margin="0,0,8,8" />
+          <Button Content="入力" Command="{Binding ShowInputCommand}" Margin="0,0,8,8" />
+        </WrapPanel>
+
+        <TextBlock Classes="SectionTitle" Text="OS 標準ダイアログ (StorageProvider)" />
+        <WrapPanel>
+          <Button Content="ファイルを開く..." Command="{Binding PickFileCommand}" Margin="0,0,8,8" />
+          <Button Content="フォルダを選択..." Command="{Binding PickFolderCommand}" Margin="0,0,8,8" />
+        </WrapPanel>
+
+        <TextBlock Classes="SectionTitle" Text="ウィンドウ内オーバーレイ / Flyout" />
+        <WrapPanel>
+          <Button Content="オーバーレイダイアログ" Command="{Binding OpenOverlayCommand}" Margin="0,0,8,8" />
+          <Button Content="Flyout (吹き出し)" Margin="0,0,8,8">
+            <Button.Flyout>
+              <Flyout>
+                <StackPanel Width="240" Spacing="8">
+                  <TextBlock Text="Flyout はボタンなどに紐づく軽量なポップアップです。外側をクリックすると閉じます。" TextWrapping="Wrap" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </WrapPanel>
+
+        <TextBlock Classes="SectionTitle" Text="結果" />
+        <Border Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" CornerRadius="6" Padding="12">
+          <TextBlock Text="{Binding Result}" TextWrapping="Wrap" />
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- オーバーレイ: 半透明の背景で下のコントロールへの操作をブロックする -->
+    <Border IsVisible="{Binding IsOverlayOpen}" Background="#80000000" Margin="-24">
+      <Border Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+              BorderThickness="1"
+              CornerRadius="8" Padding="24"
+              Width="380"
+              HorizontalAlignment="Center" VerticalAlignment="Center"
+              BoxShadow="0 8 32 0 #60000000">
+        <StackPanel Spacing="16">
+          <TextBlock Text="オーバーレイダイアログ" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock Text="別ウィンドウを使わず、同じウィンドウ内に重ねて表示するダイアログです。どれを選びますか？" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Content="あとで" Command="{Binding CloseOverlayCommand}" CommandParameter="あとで" />
+            <Button Content="はい" Classes="accent" Command="{Binding CloseOverlayCommand}" CommandParameter="はい" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Panel>
+</UserControl>
