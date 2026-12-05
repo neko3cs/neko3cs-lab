@@ -2,7 +2,7 @@ mod app;
 mod pages;
 
 use gpui::{App, AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};
-use gpui_component::Root;
+use gpui_component::{Root, TitleBar};
 
 use crate::app::Gallery;
 
@@ -17,7 +17,8 @@ fn main() {
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    ..Default::default()
+                    // タイトルバーを透明にし、アプリ側の TitleBar で描画する
+                    ..TitleBar::window_options()
                 },
                 |window, cx| {
                     let view = cx.new(|cx| Gallery::new(window, cx));
