@@ -52,7 +52,6 @@ pub struct TablePage {
     table: Entity<TableState<MemberTableDelegate>>,
     name_input: Entity<InputState>,
     role_input: Entity<InputState>,
-    selected: Option<usize>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -67,31 +66,29 @@ impl TablePage {
             table,
             name_input,
             role_input,
-            selected: None,
             _subscriptions: vec![subscription],
         }
     }
 
     /// 件数と選択中の行を表す文字列
     fn status_text(&self, cx: &Context<Self>) -> String {
-        let rows = &self.table.read(cx).delegate().rows;
-        let selected = self
-            .selected
-            .and_then(|ix| rows.get(ix))
+        let delegate = self.table.read(cx).delegate();
+        let selected = delegate
+            .selected()
             .map(|m| format!("選択中: #{} {} ({})", m.id, m.name, m.role))
             .unwrap_or_else(|| "行をクリックすると選択できます".to_string());
-        format!("{} 件 / {selected}", rows.len())
+        format!("{} 件 / {selected}", delegate.rows.len())
     }
 
     fn on_table_event(
         &mut self,
-        _: &Entity<TableState<MemberTableDelegate>>,
+        table: &Entity<TableState<MemberTableDelegate>>,
         event: &TableEvent,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if let TableEvent::SelectRow(row_ix) = event {
-            self.selected = Some(*row_ix);
+            table.update(cx, |state, _| state.delegate_mut().select_row(*row_ix));
             cx.notify();
         }
     }
@@ -187,6 +184,8 @@ impl Member {
 pub struct MemberTableDelegate {
     rows: Vec<Member>,
     columns: Vec<Column>,
+    /// 選択中のメンバーの ID。ソートで行の位置が変わっても同じメンバーを指すよう、行番号ではなく ID で持つ。
+    selected_id: Option<usize>,
 }
 
 impl MemberTableDelegate {
@@ -225,7 +224,17 @@ impl MemberTableDelegate {
                     .sortable()
                     .text_right(),
             ],
+            selected_id: None,
         }
+    }
+
+    fn select_row(&mut self, row_ix: usize) {
+        self.selected_id = self.rows.get(row_ix).map(|m| m.id);
+    }
+
+    fn selected(&self) -> Option<&Member> {
+        let id = self.selected_id?;
+        self.rows.iter().find(|m| m.id == id)
     }
 
     fn add(&mut self, name: &str, role: &str) {
@@ -265,8 +274,8 @@ impl TableDelegate for MemberTableDelegate {
         &mut self,
         col_ix: usize,
         sort: ColumnSort,
-        _: &mut Window,
-        _: &mut Context<TableState<Self>>,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
     ) {
         match col_ix {
             0 => self.rows.sort_by_key(|m| m.id),
@@ -280,6 +289,15 @@ impl TableDelegate for MemberTableDelegate {
             ColumnSort::Descending => self.rows.reverse(),
             ColumnSort::Default => self.rows.sort_by_key(|m| m.id),
             ColumnSort::Ascending => {}
+        }
+
+        // テーブルの選択行も、並び替え後の同じメンバーの位置へ移す。
+        // perform_sort は TableState の更新中に呼ばれるので、選択の変更は defer_in で後回しにする。
+        let selected_id = self.selected_id;
+        if let Some(row_ix) = selected_id.and_then(|id| self.rows.iter().position(|m| m.id == id)) {
+            cx.defer_in(window, move |state, _, cx| {
+                state.set_selected_row(row_ix, cx)
+            });
         }
     }
 
