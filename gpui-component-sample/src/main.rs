@@ -1,5 +1,7 @@
 mod app;
+mod components;
 mod pages;
+mod styles;
 
 use gpui::{App, AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};
 use gpui_component::{Root, TitleBar};
