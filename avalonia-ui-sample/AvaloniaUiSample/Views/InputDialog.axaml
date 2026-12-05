@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AvaloniaUiSample.Views.InputDialog"
+        Width="420"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock x:Name="MessageText" TextWrapping="Wrap" />
+    <TextBox x:Name="InputBox" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+      <Button Content="キャンセル" IsCancel="True" Click="OnCancel" />
+      <Button Content="OK" IsDefault="True" Classes="accent" Click="OnOk" />
+    </StackPanel>
+  </StackPanel>
+</Window>

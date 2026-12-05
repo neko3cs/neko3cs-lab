@@ -1,0 +1,83 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaUiSample.ViewModels"
+             x:Class="AvaloniaUiSample.Views.ButtonsPage"
+             x:DataType="vm:ButtonsPageViewModel">
+  <DockPanel>
+    <!-- 最後に操作した内容を常に下部に表示 -->
+    <Border DockPanel.Dock="Bottom"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+            CornerRadius="6" Padding="12" Margin="0,12,0,0">
+      <TextBlock Text="{Binding LastAction, StringFormat='最後の操作: {0}'}" />
+    </Border>
+
+    <ScrollViewer>
+      <StackPanel>
+        <TextBlock Classes="PageTitle" Text="ボタン" />
+        <TextBlock Classes="PageDescription" Text="Avalonia の各種ボタン系コントロールです。操作結果は画面下部に表示されます。" />
+
+        <TextBlock Classes="SectionTitle" Text="Button" />
+        <WrapPanel>
+          <Button Content="通常" Command="{Binding ClickCommand}" Margin="0,0,8,8" />
+          <Button Content="アクセント" Classes="accent" Command="{Binding ClickCommand}" Margin="0,0,8,8" />
+          <Button Content="無効" IsEnabled="False" Margin="0,0,8,8" />
+          <Button Command="{Binding ClickCommand}" Margin="0,0,8,8">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="⭐" />
+              <TextBlock Text="アイコン付き" />
+            </StackPanel>
+          </Button>
+          <HyperlinkButton Content="HyperlinkButton (公式サイト)" NavigateUri="https://avaloniaui.net/" Margin="0,0,8,8" />
+        </WrapPanel>
+
+        <TextBlock Classes="SectionTitle" Text="RepeatButton / 非同期コマンド" />
+        <WrapPanel>
+          <RepeatButton Content="押し続けてカウント" Command="{Binding RepeatCommand}" Delay="400" Interval="80" Margin="0,0,8,8" />
+          <Button Content="2 秒かかる処理を実行" Command="{Binding LongRunningCommand}" Margin="0,0,8,8" />
+          <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="160" VerticalAlignment="Center" Margin="0,0,8,8" />
+        </WrapPanel>
+
+        <TextBlock Classes="SectionTitle" Text="DropDownButton / SplitButton" />
+        <WrapPanel>
+          <DropDownButton Content="DropDownButton" Margin="0,0,8,8">
+            <DropDownButton.Flyout>
+              <MenuFlyout>
+                <MenuItem Header="新規作成" Command="{Binding MenuCommand}" CommandParameter="新規作成" />
+                <MenuItem Header="開く" Command="{Binding MenuCommand}" CommandParameter="開く" />
+                <Separator />
+                <MenuItem Header="エクスポート">
+                  <MenuItem Header="CSV" Command="{Binding MenuCommand}" CommandParameter="CSV でエクスポート" />
+                  <MenuItem Header="JSON" Command="{Binding MenuCommand}" CommandParameter="JSON でエクスポート" />
+                </MenuItem>
+              </MenuFlyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
+          <SplitButton Content="SplitButton (保存)" Command="{Binding MenuCommand}" CommandParameter="保存" Margin="0,0,8,8">
+            <SplitButton.Flyout>
+              <MenuFlyout>
+                <MenuItem Header="名前を付けて保存" Command="{Binding MenuCommand}" CommandParameter="名前を付けて保存" />
+                <MenuItem Header="すべて保存" Command="{Binding MenuCommand}" CommandParameter="すべて保存" />
+              </MenuFlyout>
+            </SplitButton.Flyout>
+          </SplitButton>
+        </WrapPanel>
+
+        <TextBlock Classes="SectionTitle" Text="ToggleButton / ToggleSwitch / CheckBox" />
+        <WrapPanel>
+          <ToggleButton Content="ToggleButton" IsChecked="{Binding IsToggled}" Margin="0,0,16,8" />
+          <ToggleSwitch OnContent="ON" OffContent="OFF" IsChecked="{Binding IsSwitchOn}" Margin="0,0,16,8" />
+          <CheckBox Content="CheckBox" IsChecked="{Binding IsChecked}" Margin="0,0,16,8" />
+          <CheckBox Content="3 状態 CheckBox" IsThreeState="True" Margin="0,0,16,8" />
+        </WrapPanel>
+
+        <TextBlock Classes="SectionTitle" Text="RadioButton" />
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <RadioButton GroupName="Size" Content="S" Command="{Binding SelectSizeCommand}" CommandParameter="S" />
+          <RadioButton GroupName="Size" Content="M" Command="{Binding SelectSizeCommand}" CommandParameter="M" IsChecked="True" />
+          <RadioButton GroupName="Size" Content="L" Command="{Binding SelectSizeCommand}" CommandParameter="L" />
+          <TextBlock Text="{Binding SelectedSize, StringFormat='選択中: {0}'}" VerticalAlignment="Center" Opacity="0.7" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

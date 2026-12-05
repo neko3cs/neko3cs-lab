@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaUiSample.ViewModels"
+             x:Class="AvaloniaUiSample.Views.AccordionPage"
+             x:DataType="vm:AccordionPageViewModel">
+  <ScrollViewer>
+    <StackPanel MaxWidth="800" HorizontalAlignment="Left">
+      <TextBlock Classes="PageTitle" Text="アコーディオン (Expander)" />
+      <TextBlock Classes="PageDescription"
+                 Text="Expander を並べてアコーディオンを作ります。「1 つだけ開く」が ON のときは、開いた項目以外を ViewModel 側で自動的に閉じます。" />
+
+      <WrapPanel Margin="0,0,0,12">
+        <ToggleSwitch Content="1 つだけ開く" IsChecked="{Binding IsSingleExpandMode}" Margin="0,0,16,8" />
+        <Button Content="すべて開く" Command="{Binding ExpandAllCommand}" Margin="0,0,8,8" />
+        <Button Content="すべて閉じる" Command="{Binding CollapseAllCommand}" Margin="0,0,8,8" />
+      </WrapPanel>
+
+      <ItemsControl ItemsSource="{Binding Faqs}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Spacing="4" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:AccordionItem">
+            <Expander Header="{Binding Header}"
+                      IsExpanded="{Binding IsExpanded}"
+                      HorizontalAlignment="Stretch">
+              <TextBlock Text="{Binding Content}" TextWrapping="Wrap" />
+            </Expander>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <TextBlock Classes="SectionTitle" Text="ネストした Expander" />
+      <Expander Header="親セクション" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="4">
+          <Expander Header="子セクション 1" HorizontalAlignment="Stretch">
+            <TextBlock Text="Expander の中に Expander を入れることもできます。" />
+          </Expander>
+          <Expander Header="子セクション 2 (上方向に展開)" ExpandDirection="Up" HorizontalAlignment="Stretch">
+            <TextBlock Text="ExpandDirection で展開方向 (Down / Up / Left / Right) を変えられます。" />
+          </Expander>
+        </StackPanel>
+      </Expander>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
