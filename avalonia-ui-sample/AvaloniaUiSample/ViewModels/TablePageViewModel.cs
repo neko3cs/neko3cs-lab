@@ -47,7 +47,8 @@ public partial class TablePageViewModel : PageViewModelBase
         var employee = CreateEmployee(_allEmployees.Count == 0 ? 1 : _allEmployees.Max(x => x.Id) + 1);
         _allEmployees.Add(employee);
         ApplyFilter();
-        SelectedEmployee = employee;
+        // フィルターで非表示になった行を選択すると、見えない行が削除対象になってしまう
+        SelectedEmployee = Employees.Contains(employee) ? employee : null;
     }
 
     [RelayCommand(CanExecute = nameof(CanRemoveSelected))]

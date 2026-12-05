@@ -13,7 +13,9 @@
 
   <DockPanel>
     <!-- ヘッダー: ハンバーガーボタンでサイドメニューを開閉 -->
+    <!-- オーバーレイダイアログ表示中はヘッダーとサイドメニューを操作できないようにする -->
     <Border DockPanel.Dock="Top"
+            IsEnabled="{Binding !SelectedPage.IsOverlayOpen}"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
             Padding="8">
       <DockPanel>
@@ -43,6 +45,8 @@
       <SplitView.Pane>
         <ListBox ItemsSource="{Binding Pages}"
                  SelectedItem="{Binding SelectedPage}"
+                 SelectionMode="Single,AlwaysSelected"
+                 IsEnabled="{Binding !SelectedPage.IsOverlayOpen}"
                  Background="Transparent"
                  Margin="0,8">
           <ListBox.ItemTemplate>

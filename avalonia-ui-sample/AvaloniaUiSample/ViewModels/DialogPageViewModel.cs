@@ -9,10 +9,6 @@ public partial class DialogPageViewModel(IDialogService dialogService) : PageVie
     [ObservableProperty]
     public partial string Result { get; set; } = "ダイアログの結果がここに表示されます";
 
-    /// <summary>ウィンドウ内オーバーレイ (疑似モーダル) の表示状態</summary>
-    [ObservableProperty]
-    public partial bool IsOverlayOpen { get; set; }
-
     [RelayCommand]
     private async Task ShowMessage()
     {

@@ -53,6 +53,8 @@ PLIST
 
 for rid in "${RIDS[@]}"; do
   echo "==> publish $rid"
+  # 前回の出力が残ると古いファイルが混ざるため、毎回作り直す
+  rm -rf "$OUT_ROOT/$rid"
   case "$rid" in
     osx-*)
       # .app にするため単一ファイル化はしない
