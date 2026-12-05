@@ -1,4 +1,5 @@
 mod app;
+mod components;
 mod pages;
 
 use gpui::{App, AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};

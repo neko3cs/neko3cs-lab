@@ -1,77 +1,39 @@
 use gpui::{
-    Context, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window, div,
+    App, ClickEvent, Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div,
 };
 use gpui_component::{
-    ActiveTheme as _, Disableable as _, IconName, Sizable as _, StyledExt as _, WindowExt as _,
+    Disableable as _, IconName, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
     h_flex,
     notification::Notification,
     v_flex,
 };
 
-pub struct ButtonPage {
-    count: usize,
-    loading: bool,
-}
-
-impl ButtonPage {
-    pub fn new() -> Self {
-        Self {
-            count: 0,
-            loading: false,
-        }
-    }
-}
-
-fn section(title: &str, cx: &Context<ButtonPage>) -> gpui::Div {
-    v_flex().gap_2().child(
-        div()
-            .text_sm()
-            .font_semibold()
-            .text_color(cx.theme().muted_foreground)
-            .child(SharedString::from(title.to_string())),
-    )
-}
+use crate::components::Section;
 
 impl Render for ButtonPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let variants = [
-            ("Primary", ButtonVariant::Primary),
-            ("Secondary", ButtonVariant::Secondary),
-            ("Danger", ButtonVariant::Danger),
-            ("Warning", ButtonVariant::Warning),
-            ("Success", ButtonVariant::Success),
-            ("Info", ButtonVariant::Info),
-            ("Ghost", ButtonVariant::Ghost),
-            ("Link", ButtonVariant::Link),
-        ];
-
         v_flex()
             .gap_6()
             .child(
-                section("バリアント（クリックで通知）", cx).child(
+                Section::new("バリアント（クリックで通知）").child(
                     h_flex()
                         .gap_2()
+                        .items_center()
                         .flex_wrap()
-                        .children(variants.map(|(label, variant)| {
+                        .children(VARIANTS.map(|(label, variant)| {
                             Button::new(label)
                                 .label(label)
                                 .with_variant(variant)
-                                .on_click(move |_, window, cx| {
-                                    window.push_notification(
-                                        Notification::info(format!(
-                                            "{label} ボタンがクリックされました"
-                                        )),
-                                        cx,
-                                    );
-                                })
+                                .on_click(move |_, window, cx| notify_clicked(label, window, cx))
                         })),
                 ),
             )
             .child(
-                section("アウトライン", cx).child(
+                Section::new("アウトライン").child(
                     h_flex()
                         .gap_2()
+                        .items_center()
                         .child(
                             Button::new("o-primary")
                                 .primary()
@@ -83,7 +45,7 @@ impl Render for ButtonPage {
                 ),
             )
             .child(
-                section("サイズ", cx).child(
+                Section::new("サイズ").child(
                     h_flex()
                         .gap_2()
                         .items_center()
@@ -94,7 +56,7 @@ impl Render for ButtonPage {
                 ),
             )
             .child(
-                section("アイコン・状態", cx).child(
+                Section::new("アイコン・状態").child(
                     h_flex()
                         .gap_2()
                         .items_center()
@@ -108,31 +70,21 @@ impl Render for ButtonPage {
                         .child(
                             Button::new("loading")
                                 .primary()
-                                .label(if self.loading {
-                                    "Loading..."
-                                } else {
-                                    "Loading を切替"
-                                })
+                                .label(self.loading_label())
                                 .loading(self.loading)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.loading = !this.loading;
-                                    cx.notify();
-                                })),
+                                .on_click(cx.listener(Self::toggle_loading)),
                         )
                         .child(
                             Button::new("stop-loading")
                                 .ghost()
                                 .label("停止")
                                 .disabled(!self.loading)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.loading = false;
-                                    cx.notify();
-                                })),
+                                .on_click(cx.listener(Self::stop_loading)),
                         ),
                 ),
             )
             .child(
-                section("カウンター", cx).child(
+                Section::new("カウンター").child(
                     h_flex()
                         .gap_2()
                         .items_center()
@@ -141,10 +93,7 @@ impl Render for ButtonPage {
                                 .outline()
                                 .icon(IconName::Minus)
                                 .disabled(self.count == 0)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.count = this.count.saturating_sub(1);
-                                    cx.notify();
-                                })),
+                                .on_click(cx.listener(Self::decrement)),
                         )
                         .child(
                             div()
@@ -157,12 +106,70 @@ impl Render for ButtonPage {
                             Button::new("increment")
                                 .outline()
                                 .icon(IconName::Plus)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.count += 1;
-                                    cx.notify();
-                                })),
+                                .on_click(cx.listener(Self::increment)),
                         ),
                 ),
             )
     }
+}
+
+const VARIANTS: [(&str, ButtonVariant); 8] = [
+    ("Primary", ButtonVariant::Primary),
+    ("Secondary", ButtonVariant::Secondary),
+    ("Danger", ButtonVariant::Danger),
+    ("Warning", ButtonVariant::Warning),
+    ("Success", ButtonVariant::Success),
+    ("Info", ButtonVariant::Info),
+    ("Ghost", ButtonVariant::Ghost),
+    ("Link", ButtonVariant::Link),
+];
+
+pub struct ButtonPage {
+    count: usize,
+    loading: bool,
+}
+
+impl ButtonPage {
+    pub fn new() -> Self {
+        Self {
+            count: 0,
+            loading: false,
+        }
+    }
+
+    fn loading_label(&self) -> &'static str {
+        if self.loading {
+            "Loading..."
+        } else {
+            "Loading を切替"
+        }
+    }
+
+    fn increment(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.count += 1;
+        cx.notify();
+    }
+
+    fn decrement(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.count = self.count.saturating_sub(1);
+        cx.notify();
+    }
+
+    fn toggle_loading(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.loading = !self.loading;
+        cx.notify();
+    }
+
+    fn stop_loading(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.loading = false;
+        cx.notify();
+    }
+}
+
+/// バリアントのボタンがクリックされたことを通知する。ページの状態は変えない。
+fn notify_clicked(label: &str, window: &mut Window, cx: &mut App) {
+    window.push_notification(
+        Notification::info(format!("{label} ボタンがクリックされました")),
+        cx,
+    );
 }
