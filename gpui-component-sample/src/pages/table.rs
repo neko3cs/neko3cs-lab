@@ -87,10 +87,19 @@ impl TablePage {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let TableEvent::SelectRow(row_ix) = event {
-            table.update(cx, |state, _| state.delegate_mut().select_row(*row_ix));
-            cx.notify();
+        match event {
+            TableEvent::SelectRow(row_ix) => {
+                table.update(cx, |state, _| state.delegate_mut().select_row(*row_ix));
+            }
+            // Esc での解除や、列・セルの選択に切り替わったときは行の選択がなくなる
+            TableEvent::ClearSelection
+            | TableEvent::SelectColumn(_)
+            | TableEvent::SelectCell(_, _) => {
+                table.update(cx, |state, _| state.delegate_mut().deselect());
+            }
+            _ => return,
         }
+        cx.notify();
     }
 
     /// 行追加用のダイアログを開く
@@ -230,6 +239,10 @@ impl MemberTableDelegate {
 
     fn select_row(&mut self, row_ix: usize) {
         self.selected_id = self.rows.get(row_ix).map(|m| m.id);
+    }
+
+    fn deselect(&mut self) {
+        self.selected_id = None;
     }
 
     fn selected(&self) -> Option<&Member> {
