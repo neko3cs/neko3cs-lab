@@ -39,6 +39,8 @@ cargo run
 src/
 ├── main.rs          # アプリ起動・ウィンドウ生成（Root でラップ）
 ├── app.rs           # サイドメニューとページ切り替え
+├── components/
+│   └── section.rs   # 見出し付きセクション（RenderOnce の部品）
 └── pages/
     ├── table.rs     # テーブル
     ├── accordion.rs # アコーディオン
