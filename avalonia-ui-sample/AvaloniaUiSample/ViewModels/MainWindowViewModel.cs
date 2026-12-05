@@ -18,6 +18,8 @@ public partial class MainWindowViewModel : ObservableObject
             new DialogPageViewModel(dialogService),
         ];
         SelectedPage = Pages[0];
+        // 起動時は OS のテーマに従うので、スイッチの初期状態も実際のテーマに合わせる
+        IsDarkTheme = Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
     }
 
     public IReadOnlyList<PageViewModelBase> Pages { get; }

@@ -5,7 +5,8 @@
              x:DataType="vm:DialogPageViewModel">
   <!-- Panel で重ねて、オーバーレイダイアログをページの上に表示する -->
   <Panel>
-    <ScrollViewer>
+    <!-- オーバーレイ表示中は背面を無効化し、Tab キーでのフォーカス移動も防ぐ -->
+    <ScrollViewer IsEnabled="{Binding !IsOverlayOpen}">
       <StackPanel MaxWidth="800" HorizontalAlignment="Left">
         <TextBlock Classes="PageTitle" Text="ダイアログ" />
         <TextBlock Classes="PageDescription"

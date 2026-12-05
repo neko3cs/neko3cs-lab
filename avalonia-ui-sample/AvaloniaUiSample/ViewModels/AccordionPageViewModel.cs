@@ -61,6 +61,15 @@ public partial class AccordionPageViewModel : PageViewModelBase
         }
     }
 
+    partial void OnIsSingleExpandModeChanged(bool value)
+    {
+        // モードを ON に戻したら、最初に開いている項目だけを残す
+        if (value && Faqs.FirstOrDefault(x => x.IsExpanded) is { } first)
+        {
+            CollapseOthers(first);
+        }
+    }
+
     private void CollapseOthers(AccordionItem opened)
     {
         if (!IsSingleExpandMode)
