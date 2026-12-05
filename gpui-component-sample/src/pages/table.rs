@@ -160,8 +160,10 @@ impl TablePage {
         };
 
         self.table.update(cx, |state, cx| {
+            // 行数は描画のたびに rows_count から読まれるので、refresh（列の作り直し）は不要。
+            // refresh すると、ドラッグで変えた列幅や列の並びまで初期値に戻ってしまう。
             let id = state.delegate_mut().add(&name, &role);
-            state.refresh(cx);
+            cx.notify();
             // ソート中は追加した行が途中に入り、選択中の行の位置もずれることがあるので付け直す
             if let Some(row_ix) = state.delegate().selected_row_ix() {
                 state.set_selected_row(row_ix, cx);
@@ -200,8 +202,9 @@ pub struct MemberTableDelegate {
     columns: Vec<Column>,
     /// 選択中のメンバーの ID。ソートで行の位置が変わっても同じメンバーを指すよう、行番号ではなく ID で持つ。
     selected_id: Option<usize>,
-    /// 現在のソート（列番号と向き）。行を追加したときに同じ並びを保つために使う。
-    sort: Option<(usize, ColumnSort)>,
+    /// 現在のソート（列の key と向き）。行を追加したときに同じ並びを保つために使う。
+    /// 列はドラッグで並べ替えられるので、列番号ではなく key で持つ。
+    sort: Option<(SharedString, ColumnSort)>,
 }
 
 impl MemberTableDelegate {
@@ -276,14 +279,15 @@ impl MemberTableDelegate {
 
     /// `self.sort` の列と向きで行を並べ替える
     fn sort_rows(&mut self) {
-        let Some((col_ix, sort)) = self.sort else {
+        let Some((key, sort)) = &self.sort else {
             return;
         };
-        match col_ix {
-            0 => self.rows.sort_by_key(|m| m.id),
-            1 => self.rows.sort_by(|a, b| a.name.cmp(&b.name)),
-            2 => self.rows.sort_by(|a, b| a.role.cmp(&b.role)),
-            4 => self.rows.sort_by_key(|m| m.age),
+        let sort = *sort;
+        match key.as_ref() {
+            "id" => self.rows.sort_by_key(|m| m.id),
+            "name" => self.rows.sort_by(|a, b| a.name.cmp(&b.name)),
+            "role" => self.rows.sort_by(|a, b| a.role.cmp(&b.role)),
+            "age" => self.rows.sort_by_key(|m| m.age),
             _ => return,
         }
         // Default（ソート解除）は ID 順に戻す
@@ -294,16 +298,17 @@ impl MemberTableDelegate {
         }
     }
 
+    /// セルの文字列。`col_ix` は表示上の列番号なので、列の key で中身を決める。
     fn cell(&self, row_ix: usize, col_ix: usize) -> String {
-        let Some(row) = self.rows.get(row_ix) else {
+        let (Some(row), Some(column)) = (self.rows.get(row_ix), self.columns.get(col_ix)) else {
             return String::new();
         };
-        match col_ix {
-            0 => row.id.to_string(),
-            1 => row.name.to_string(),
-            2 => row.role.to_string(),
-            3 => row.email.to_string(),
-            4 => row.age.to_string(),
+        match column.key.as_ref() {
+            "id" => row.id.to_string(),
+            "name" => row.name.to_string(),
+            "role" => row.role.to_string(),
+            "email" => row.email.to_string(),
+            "age" => row.age.to_string(),
             _ => String::new(),
         }
     }
@@ -319,12 +324,19 @@ impl TableDelegate for MemberTableDelegate {
     }
 
     fn column(&self, col_ix: usize, _: &gpui::App) -> Column {
-        // refresh で列が作り直されてもヘッダーのソート表示が戻らないよう、今のソートを反映して返す
-        let column = self.columns[col_ix].clone();
-        match self.sort {
-            Some((sorted_ix, sort)) if sorted_ix == col_ix => column.sort(sort),
-            _ => column,
-        }
+        self.columns[col_ix].clone()
+    }
+
+    /// ヘッダーのドラッグで列が動いたとき、表示上の列番号とこちらの列の並びを合わせる
+    fn move_column(
+        &mut self,
+        col_ix: usize,
+        to_ix: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) {
+        let column = self.columns.remove(col_ix);
+        self.columns.insert(to_ix, column);
     }
 
     fn perform_sort(
@@ -334,7 +346,7 @@ impl TableDelegate for MemberTableDelegate {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
-        self.sort = Some((col_ix, sort));
+        self.sort = Some((self.columns[col_ix].key.clone(), sort));
         self.sort_rows();
 
         // テーブルの選択行も、並び替え後の同じメンバーの位置へ移し、見える位置までスクロールする。
