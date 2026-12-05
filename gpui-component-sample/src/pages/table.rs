@@ -160,10 +160,15 @@ impl TablePage {
         };
 
         self.table.update(cx, |state, cx| {
-            state.delegate_mut().add(&name, &role);
+            let id = state.delegate_mut().add(&name, &role);
             state.refresh(cx);
-            let last = state.delegate().rows.len() - 1;
-            state.scroll_to_row(last, cx);
+            // ソート中は追加した行が途中に入り、選択中の行の位置もずれることがあるので付け直す
+            if let Some(row_ix) = state.delegate().selected_row_ix() {
+                state.set_selected_row(row_ix, cx);
+            }
+            if let Some(row_ix) = state.delegate().row_ix_of(id) {
+                state.scroll_to_row(row_ix, cx);
+            }
         });
         window.close_dialog(cx);
         window.push_notification(Notification::success(format!("{name} を追加しました")), cx);
@@ -195,6 +200,8 @@ pub struct MemberTableDelegate {
     columns: Vec<Column>,
     /// 選択中のメンバーの ID。ソートで行の位置が変わっても同じメンバーを指すよう、行番号ではなく ID で持つ。
     selected_id: Option<usize>,
+    /// 現在のソート（列番号と向き）。行を追加したときに同じ並びを保つために使う。
+    sort: Option<(usize, ColumnSort)>,
 }
 
 impl MemberTableDelegate {
@@ -234,6 +241,7 @@ impl MemberTableDelegate {
                     .text_right(),
             ],
             selected_id: None,
+            sort: None,
         }
     }
 
@@ -250,9 +258,40 @@ impl MemberTableDelegate {
         self.rows.iter().find(|m| m.id == id)
     }
 
-    fn add(&mut self, name: &str, role: &str) {
+    fn row_ix_of(&self, id: usize) -> Option<usize> {
+        self.rows.iter().position(|m| m.id == id)
+    }
+
+    fn selected_row_ix(&self) -> Option<usize> {
+        self.row_ix_of(self.selected_id?)
+    }
+
+    /// メンバーを追加し、その ID を返す。ソート中なら同じ並びになるよう並べ直す。
+    fn add(&mut self, name: &str, role: &str) -> usize {
         let id = self.rows.iter().map(|m| m.id).max().unwrap_or(0) + 1;
         self.rows.push(Member::new(id, name, role, 20));
+        self.sort_rows();
+        id
+    }
+
+    /// `self.sort` の列と向きで行を並べ替える
+    fn sort_rows(&mut self) {
+        let Some((col_ix, sort)) = self.sort else {
+            return;
+        };
+        match col_ix {
+            0 => self.rows.sort_by_key(|m| m.id),
+            1 => self.rows.sort_by(|a, b| a.name.cmp(&b.name)),
+            2 => self.rows.sort_by(|a, b| a.role.cmp(&b.role)),
+            4 => self.rows.sort_by_key(|m| m.age),
+            _ => return,
+        }
+        // Default（ソート解除）は ID 順に戻す
+        match sort {
+            ColumnSort::Descending => self.rows.reverse(),
+            ColumnSort::Default => self.rows.sort_by_key(|m| m.id),
+            ColumnSort::Ascending => {}
+        }
     }
 
     fn cell(&self, row_ix: usize, col_ix: usize) -> String {
@@ -280,7 +319,12 @@ impl TableDelegate for MemberTableDelegate {
     }
 
     fn column(&self, col_ix: usize, _: &gpui::App) -> Column {
-        self.columns[col_ix].clone()
+        // refresh で列が作り直されてもヘッダーのソート表示が戻らないよう、今のソートを反映して返す
+        let column = self.columns[col_ix].clone();
+        match self.sort {
+            Some((sorted_ix, sort)) if sorted_ix == col_ix => column.sort(sort),
+            _ => column,
+        }
     }
 
     fn perform_sort(
@@ -290,26 +334,15 @@ impl TableDelegate for MemberTableDelegate {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
-        match col_ix {
-            0 => self.rows.sort_by_key(|m| m.id),
-            1 => self.rows.sort_by(|a, b| a.name.cmp(&b.name)),
-            2 => self.rows.sort_by(|a, b| a.role.cmp(&b.role)),
-            4 => self.rows.sort_by_key(|m| m.age),
-            _ => return,
-        }
-        // Default（ソート解除）は ID 順に戻す
-        match sort {
-            ColumnSort::Descending => self.rows.reverse(),
-            ColumnSort::Default => self.rows.sort_by_key(|m| m.id),
-            ColumnSort::Ascending => {}
-        }
+        self.sort = Some((col_ix, sort));
+        self.sort_rows();
 
-        // テーブルの選択行も、並び替え後の同じメンバーの位置へ移す。
+        // テーブルの選択行も、並び替え後の同じメンバーの位置へ移し、見える位置までスクロールする。
         // perform_sort は TableState の更新中に呼ばれるので、選択の変更は defer_in で後回しにする。
-        let selected_id = self.selected_id;
-        if let Some(row_ix) = selected_id.and_then(|id| self.rows.iter().position(|m| m.id == id)) {
+        if let Some(row_ix) = self.selected_row_ix() {
             cx.defer_in(window, move |state, _, cx| {
-                state.set_selected_row(row_ix, cx)
+                state.set_selected_row(row_ix, cx);
+                state.scroll_to_row(row_ix, cx);
             });
         }
     }
