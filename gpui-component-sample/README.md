@@ -48,14 +48,6 @@ src/
     └── dialog.rs    # ダイアログ・シート
 ```
 
-`pages/button.rs` と `components/section.rs` は、Angular のインライン記法（`@Component({ template })` + `class`）にならい、1 ファイルを 2 つのブロックに分けています。スタイルは切り出さず、template の中で要素に直接メソッドチェーンで書いています。
-
-| Angular | このサンプル |
-| --- | --- |
-| `template` | `impl Render`（`RenderOnce`）。要素の組み立てとスタイル指定だけを書く |
-| `class` | `struct` と `impl`。状態と、`cx.listener(Self::increment)` で渡すハンドラメソッド |
-| 子コンポーネント | `components/`（`#[derive(IntoElement)]` + `RenderOnce`） |
-
 ## 実装メモ
 
 - gpui-component 0.12 は `gpui-pre`（GPUI のプレリリース版クレート）に依存しているため、`gpui` は `gpui-pre` を、プラットフォーム層は `gpui-pre-platform` をバージョン固定で指定しています（`Cargo.toml` 参照）。

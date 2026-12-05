@@ -1,7 +1,6 @@
-use crate::pages::close_button;
 use gpui::{
-    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Subscription, Window, div, px,
+    AppContext as _, ClickEvent, Context, Entity, IntoElement, ParentElement as _, Render,
+    SharedString, Styled as _, Subscription, Window, div, px,
 };
 use gpui_component::{
     ActiveTheme as _, IconName, WindowExt as _,
@@ -13,6 +12,157 @@ use gpui_component::{
     table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState},
     v_flex,
 };
+
+use crate::pages::close_button;
+
+impl Render for TablePage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .size_full()
+            .gap_3()
+            .child(
+                h_flex()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(self.status_text(cx)),
+                    )
+                    .child(
+                        Button::new("open-add-dialog")
+                            .primary()
+                            .icon(IconName::Plus)
+                            .label("行を追加")
+                            .on_click(cx.listener(Self::open_add_dialog)),
+                    ),
+            )
+            .child(
+                div().flex_1().child(
+                    DataTable::new(&self.table)
+                        .stripe(true)
+                        .bordered(true)
+                        .accessibility_label("Members"),
+                ),
+            )
+    }
+}
+
+pub struct TablePage {
+    table: Entity<TableState<MemberTableDelegate>>,
+    name_input: Entity<InputState>,
+    role_input: Entity<InputState>,
+    selected: Option<usize>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl TablePage {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let table = cx.new(|cx| TableState::new(MemberTableDelegate::new(), window, cx));
+        let name_input = cx.new(|cx| InputState::new(window, cx).placeholder("例: Taro Yamada"));
+        let role_input = cx.new(|cx| InputState::new(window, cx).placeholder("例: Engineer"));
+        let subscription = cx.subscribe_in(&table, window, Self::on_table_event);
+
+        Self {
+            table,
+            name_input,
+            role_input,
+            selected: None,
+            _subscriptions: vec![subscription],
+        }
+    }
+
+    /// 件数と選択中の行を表す文字列
+    fn status_text(&self, cx: &Context<Self>) -> String {
+        let rows = &self.table.read(cx).delegate().rows;
+        let selected = self
+            .selected
+            .and_then(|ix| rows.get(ix))
+            .map(|m| format!("選択中: #{} {} ({})", m.id, m.name, m.role))
+            .unwrap_or_else(|| "行をクリックすると選択できます".to_string());
+        format!("{} 件 / {selected}", rows.len())
+    }
+
+    fn on_table_event(
+        &mut self,
+        _: &Entity<TableState<MemberTableDelegate>>,
+        event: &TableEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let TableEvent::SelectRow(row_ix) = event {
+            self.selected = Some(*row_ix);
+            cx.notify();
+        }
+    }
+
+    /// 行追加用のダイアログを開く
+    fn open_add_dialog(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.name_input
+            .update(cx, |state, cx| state.set_value("", window, cx));
+        self.role_input
+            .update(cx, |state, cx| state.set_value("", window, cx));
+
+        let page = cx.entity();
+        let name_input = self.name_input.clone();
+        let role_input = self.role_input.clone();
+        window.open_dialog(cx, move |dialog, _, _| {
+            let page = page.clone();
+            dialog
+                .title("メンバーを追加")
+                .w(px(420.))
+                .child(
+                    v_flex()
+                        .gap_3()
+                        .child(
+                            v_flex()
+                                .gap_1()
+                                .child("名前")
+                                .child(Input::new(&name_input)),
+                        )
+                        .child(
+                            v_flex()
+                                .gap_1()
+                                .child("役割")
+                                .child(Input::new(&role_input)),
+                        ),
+                )
+                .footer(
+                    DialogFooter::new()
+                        .child(close_button("cancel", "キャンセル", false))
+                        .child(Button::new("add-member").primary().label("追加").on_click(
+                            move |_, window, cx| {
+                                page.update(cx, |this, cx| this.add_member(window, cx));
+                            },
+                        )),
+                )
+        });
+    }
+
+    /// 行追加ダイアログの「追加」
+    fn add_member(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.name_input.read(cx).value().trim().to_string();
+        let role = self.role_input.read(cx).value().trim().to_string();
+        if name.is_empty() {
+            window.push_notification(Notification::warning("名前を入力してください"), cx);
+            return;
+        }
+        let role = if role.is_empty() {
+            "Member".to_string()
+        } else {
+            role
+        };
+
+        self.table.update(cx, |state, cx| {
+            state.delegate_mut().add(&name, &role);
+            state.refresh(cx);
+            let last = state.delegate().rows.len() - 1;
+            state.scroll_to_row(last, cx);
+        });
+        window.close_dialog(cx);
+        window.push_notification(Notification::success(format!("{name} を追加しました")), cx);
+    }
+}
 
 struct Member {
     id: usize,
@@ -34,7 +184,6 @@ impl Member {
     }
 }
 
-/// テーブルにデータと描画方法を提供するデリゲート
 pub struct MemberTableDelegate {
     rows: Vec<Member>,
     columns: Vec<Column>,
@@ -146,151 +295,5 @@ impl TableDelegate for MemberTableDelegate {
 
     fn cell_label(&self, row_ix: usize, col_ix: usize, _: &gpui::App) -> Option<SharedString> {
         Some(self.cell(row_ix, col_ix).into())
-    }
-}
-
-pub struct TablePage {
-    table: Entity<TableState<MemberTableDelegate>>,
-    name_input: Entity<InputState>,
-    role_input: Entity<InputState>,
-    selected: Option<usize>,
-    _subscriptions: Vec<Subscription>,
-}
-
-impl TablePage {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let table = cx.new(|cx| TableState::new(MemberTableDelegate::new(), window, cx));
-        let name_input = cx.new(|cx| InputState::new(window, cx).placeholder("例: Taro Yamada"));
-        let role_input = cx.new(|cx| InputState::new(window, cx).placeholder("例: Engineer"));
-
-        let subscription = cx.subscribe_in(&table, window, |this, _, event, _, cx| {
-            if let TableEvent::SelectRow(row_ix) = event {
-                this.selected = Some(*row_ix);
-                cx.notify();
-            }
-        });
-
-        Self {
-            table,
-            name_input,
-            role_input,
-            selected: None,
-            _subscriptions: vec![subscription],
-        }
-    }
-
-    /// 行追加用のダイアログを開く
-    fn open_add_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.name_input
-            .update(cx, |state, cx| state.set_value("", window, cx));
-        self.role_input
-            .update(cx, |state, cx| state.set_value("", window, cx));
-
-        let table = self.table.clone();
-        let name_input = self.name_input.clone();
-        let role_input = self.role_input.clone();
-
-        window.open_dialog(cx, move |dialog, _, _| {
-            let table = table.clone();
-            let name = name_input.clone();
-            let role = role_input.clone();
-
-            dialog
-                .title("メンバーを追加")
-                .w(px(420.))
-                .child(
-                    v_flex()
-                        .gap_3()
-                        .child(
-                            v_flex()
-                                .gap_1()
-                                .child("名前")
-                                .child(Input::new(&name_input)),
-                        )
-                        .child(
-                            v_flex()
-                                .gap_1()
-                                .child("役割")
-                                .child(Input::new(&role_input)),
-                        ),
-                )
-                .footer(
-                    DialogFooter::new()
-                        .child(close_button("cancel", "キャンセル", false))
-                        .child(Button::new("add-member").primary().label("追加").on_click(
-                            move |_, window, cx| {
-                                let name_value = name.read(cx).value().trim().to_string();
-                                let role_value = role.read(cx).value().trim().to_string();
-                                if name_value.is_empty() {
-                                    window.push_notification(
-                                        Notification::warning("名前を入力してください"),
-                                        cx,
-                                    );
-                                    return;
-                                }
-                                let role_value = if role_value.is_empty() {
-                                    "Member".to_string()
-                                } else {
-                                    role_value
-                                };
-
-                                table.update(cx, |state, cx| {
-                                    state.delegate_mut().add(&name_value, &role_value);
-                                    state.refresh(cx);
-                                    let last = state.delegate().rows.len() - 1;
-                                    state.scroll_to_row(last, cx);
-                                });
-                                window.close_dialog(cx);
-                                window.push_notification(
-                                    Notification::success(format!("{name_value} を追加しました")),
-                                    cx,
-                                );
-                            },
-                        )),
-                )
-        });
-    }
-}
-
-impl Render for TablePage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let table = self.table.read(cx);
-        let row_count = table.delegate().rows.len();
-        let selected_text = self
-            .selected
-            .and_then(|ix| table.delegate().rows.get(ix))
-            .map(|m| format!("選択中: #{} {} ({})", m.id, m.name, m.role))
-            .unwrap_or_else(|| "行をクリックすると選択できます".to_string());
-
-        v_flex()
-            .size_full()
-            .gap_3()
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(format!("{row_count} 件 / {selected_text}")),
-                    )
-                    .child(
-                        Button::new("open-add-dialog")
-                            .primary()
-                            .icon(IconName::Plus)
-                            .label("行を追加")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_add_dialog(window, cx);
-                            })),
-                    ),
-            )
-            .child(
-                div().flex_1().child(
-                    DataTable::new(&self.table)
-                        .stripe(true)
-                        .bordered(true)
-                        .accessibility_label("Members"),
-                ),
-            )
     }
 }

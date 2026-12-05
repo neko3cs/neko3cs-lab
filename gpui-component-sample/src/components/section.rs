@@ -1,16 +1,11 @@
-//! 見出し付きのセクション（Angular の子コンポーネントに相当）
+//! 見出し付きのセクション
 //!
 //! `Section::new("見出し").child(...)` のように、通常の要素と同じ感覚で子を追加できる。
-//! ページと同じく「template → class」の順に並べている。
 
 use gpui::{
     AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled as _, Window, div,
 };
 use gpui_component::{ActiveTheme as _, StyledExt as _, v_flex};
-
-// ============================================================
-// template
-// ============================================================
 
 impl RenderOnce for Section {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -26,10 +21,6 @@ impl RenderOnce for Section {
             .children(self.children)
     }
 }
-
-// ============================================================
-// class
-// ============================================================
 
 #[derive(IntoElement)]
 pub struct Section {
