@@ -39,25 +39,21 @@ cargo run
 src/
 ├── main.rs          # アプリ起動・ウィンドウ生成（Root でラップ）
 ├── app.rs           # サイドメニューとページ切り替え
-├── styles.rs        # 共通スタイル（メソッドチェーンに名前を付けたもの）
 ├── components/
 │   └── section.rs   # 見出し付きセクション（RenderOnce の部品）
 └── pages/
     ├── table.rs     # テーブル
     ├── accordion.rs # アコーディオン
-    ├── button/      # ボタン
-    │   ├── mod.rs   # 状態とイベントハンドラ
-    │   └── view.rs  # 見た目（impl Render）
+    ├── button.rs    # ボタン
     └── dialog.rs    # ダイアログ・シート
 ```
 
-`pages/button/` は Angular のコンポーネントにならって役割ごとにファイルを分けています。
+`pages/button.rs` と `components/section.rs` は、Angular のインライン記法（`@Component({ template })` + `class`）にならい、1 ファイルを 2 つのブロックに分けています。スタイルは切り出さず、template の中で要素に直接メソッドチェーンで書いています。
 
 | Angular | このサンプル |
 | --- | --- |
-| `*.component.ts` | `mod.rs`（状態と、`cx.listener(Self::increment)` で渡すハンドラメソッド） |
-| `*.component.html` | `view.rs`（要素の組み立てだけ） |
-| `*.component.scss` | `styles.rs`（`AppStyles` トレイトのメソッドを CSS クラスのように使う） |
+| `template` | `impl Render`（`RenderOnce`）。要素の組み立てとスタイル指定だけを書く |
+| `class` | `struct` と `impl`。状態と、`cx.listener(Self::increment)` で渡すハンドラメソッド |
 | 子コンポーネント | `components/`（`#[derive(IntoElement)]` + `RenderOnce`） |
 
 ## 実装メモ
