@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using AvaloniaUiSample.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -26,7 +27,17 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>サイドメニューで選択中のページ。右側の ContentControl に表示される</summary>
     [ObservableProperty]
-    public partial PageViewModelBase SelectedPage { get; set; }
+    public partial PageViewModelBase? SelectedPage { get; set; }
+
+    partial void OnSelectedPageChanged(PageViewModelBase? oldValue, PageViewModelBase? newValue)
+    {
+        // Cmd/Ctrl+クリックで選択を外された場合は、直前のページを選択し直して空白ページを防ぐ。
+        // (AlwaysSelected だと先頭ページへ飛んでしまうため、ここで元に戻す)
+        if (newValue is null && oldValue is not null)
+        {
+            Dispatcher.UIThread.Post(() => SelectedPage = oldValue);
+        }
+    }
 
     /// <summary>サイドメニュー (SplitView.Pane) を開いているか</summary>
     [ObservableProperty]

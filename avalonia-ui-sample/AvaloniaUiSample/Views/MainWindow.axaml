@@ -45,7 +45,6 @@
       <SplitView.Pane>
         <ListBox ItemsSource="{Binding Pages}"
                  SelectedItem="{Binding SelectedPage}"
-                 SelectionMode="Single,AlwaysSelected"
                  IsEnabled="{Binding !SelectedPage.IsOverlayOpen}"
                  Background="Transparent"
                  Margin="0,8">
