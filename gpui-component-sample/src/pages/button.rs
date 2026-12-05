@@ -1,9 +1,3 @@
-//! Button ページ
-//!
-//! Angular のインライン記法（`@Component({ template })` + `class`）にならい、
-//! 1 ファイルを「template → class」の 2 ブロックに分けている。
-//! スタイルは切り出さず、template の中で要素に直接書く。
-
 use gpui::{
     App, ClickEvent, Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div,
 };
@@ -16,10 +10,6 @@ use gpui_component::{
 };
 
 use crate::components::Section;
-
-// ============================================================
-// template
-// ============================================================
 
 impl Render for ButtonPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -122,10 +112,6 @@ impl Render for ButtonPage {
             )
     }
 }
-
-// ============================================================
-// class（状態とイベントハンドラ）
-// ============================================================
 
 const VARIANTS: [(&str, ButtonVariant); 8] = [
     ("Primary", ButtonVariant::Primary),
