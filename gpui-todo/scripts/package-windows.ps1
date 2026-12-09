@@ -4,7 +4,8 @@ $PSNativeCommandUseErrorActionPreference = $true
 
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
-    $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+    $packages = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages
+    $version = ($packages | Where-Object Name -eq 'gpui-todo').version
     cargo build --release --locked --target x86_64-pc-windows-msvc --target-dir target
 
     $dist = (New-Item -ItemType Directory -Force dist).FullName

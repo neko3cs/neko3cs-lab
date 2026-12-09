@@ -12,23 +12,14 @@ use gpui_component::{
     v_flex,
 };
 
-use crate::{
-    store::{Change, Store, Todo},
-    updates::{self, Update},
+use gpui_todo_fluent_ui::{
+    ACCENT, CANVAS, MUTED_TEXT, OUTLINE, SIDEBAR, TEXT, card, navigation_item,
 };
 
-const BLUE: u32 = 0x0f6cbd;
-const INK: u32 = 0x242424;
-const MUTED: u32 = 0x616161;
-const BORDER: u32 = 0xe2e2e2;
-const WHITE: u32 = 0xffffff;
-
-#[derive(Clone, Copy, PartialEq)]
-enum Filter {
-    All,
-    Open,
-    Done,
-}
+use crate::{
+    utils::updates::{self, Update},
+    viewmodel::{Filter, Todo, TodoViewModel},
+};
 
 impl Filter {
     fn title(self) -> &'static str {
@@ -38,23 +29,11 @@ impl Filter {
             Self::Done => "完了したタスク",
         }
     }
-
-    fn includes(self, todo: &Todo) -> bool {
-        match self {
-            Self::All => true,
-            Self::Open => !todo.done,
-            Self::Done => todo.done,
-        }
-    }
 }
 
 pub struct TodoView {
-    db: Option<Store>,
-    todos: Vec<Todo>,
-    filter: Filter,
+    model: TodoViewModel,
     input: Entity<InputState>,
-    editing: Option<(i64, String)>,
-    storage_error: Option<String>,
     update: Option<Update>,
     update_status: String,
     updating: bool,
@@ -62,7 +41,7 @@ pub struct TodoView {
 }
 
 impl TodoView {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(model: TodoViewModel, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("タスク名を入力"));
         let input_events =
             cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
@@ -70,24 +49,9 @@ impl TodoView {
                 InputEvent::Change => cx.notify(),
                 _ => {}
             });
-        let (db, todos, storage_error) = match Store::open_default().and_then(|db| {
-            let todos = db.list()?;
-            Ok((db, todos))
-        }) {
-            Ok((db, todos)) => (Some(db), todos, None),
-            Err(error) => (
-                None,
-                Vec::new(),
-                Some(format!("保存先を開けませんでした。{error:#}")),
-            ),
-        };
         Self {
-            db,
-            todos,
-            filter: Filter::All,
+            model,
             input,
-            editing: None,
-            storage_error,
             update: None,
             update_status: String::new(),
             updating: false,
@@ -95,61 +59,26 @@ impl TodoView {
         }
     }
 
-    fn change(&mut self, change: Change, cx: &mut Context<Self>) -> bool {
-        let Some(db) = self.db.as_mut() else {
-            return false;
-        };
-        let saved = match db.change(change) {
-            Ok(rows) => {
-                self.todos = rows;
-                self.storage_error = None;
-                true
-            }
-            Err(error) => {
-                self.storage_error = Some(format!("保存できませんでした。{error:#}"));
-                if let Ok(rows) = db.list() {
-                    self.todos = rows;
-                }
-                false
-            }
-        };
-        cx.notify();
-        saved
-    }
-
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let input = self.input.read(cx);
-        let value = input.value();
-        let title = value.trim();
-        if input.is_composing() || title.is_empty() {
+        if input.is_composing() {
             return;
         }
-        let change = match self.editing {
-            Some((id, _)) => Change::Rename(id, title.to_owned()),
-            None => Change::Add(title.to_owned()),
-        };
-        if self.change(change, cx) {
-            if self.editing.is_none() && self.filter == Filter::Done {
-                self.filter = Filter::Open;
-            }
+        if self.model.submit(&input.value()) {
             self.finish_editing(window, cx);
         }
+        cx.notify();
     }
 
     fn begin_editing(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(todo) = self.todos.iter().find(|todo| todo.id == id) {
-            self.editing = Some((id, self.input.read(cx).value().to_string()));
-            let title = todo.title.clone();
+        let draft = self.input.read(cx).value().to_string();
+        if let Some(title) = self.model.begin_editing(id, draft) {
             self.set_input(title, window, cx);
         }
     }
 
     fn finish_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let draft = self
-            .editing
-            .take()
-            .map(|(_, draft)| draft)
-            .unwrap_or_default();
+        let draft = self.model.finish_editing();
         self.set_input(draft, window, cx);
     }
 
@@ -215,7 +144,9 @@ impl TodoView {
             }
             #[cfg(windows)]
             Some(Update::Ready(pending)) => {
-                if self.editing.is_some() || !self.input.read(cx).value().trim().is_empty() {
+                if self.model.editing_id().is_some()
+                    || !self.input.read(cx).value().trim().is_empty()
+                {
                     self.update_status =
                         "入力を保存するか、入力欄を空にしてから再起動してください。".into();
                 } else if let Err(error) = pending.restart() {
@@ -236,22 +167,17 @@ impl TodoView {
     fn render_task(&self, todo: &Todo, cx: &Context<Self>) -> impl gpui::IntoElement {
         let id = todo.id;
         let key = id as usize;
-        h_flex()
-            .gap_2()
-            .items_center()
-            .p_3()
-            .rounded_lg()
-            .bg(rgb(WHITE))
-            .border_1()
-            .border_color(rgb(BORDER))
+        card(h_flex().gap_2().items_center().p_3())
             .child(
                 Checkbox::new(("complete", key))
                     .checked(todo.done)
+                    .debug_selector(|| format!("complete:{}", todo.title))
                     .accessibility_label(todo.title.clone())
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        if this.change(Change::Toggle(id), cx) && this.filter != Filter::All {
+                        if this.model.toggle(id) && this.model.filter() != Filter::All {
                             this.input.update(cx, |input, cx| input.focus(window, cx));
                         }
+                        cx.notify();
                     })),
             )
             .child(
@@ -261,15 +187,18 @@ impl TodoView {
                     .text_ellipsis()
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .when(todo.done, |text| text.text_color(rgb(MUTED)).line_through())
+                    .when(todo.done, |text| {
+                        text.text_color(rgb(MUTED_TEXT)).line_through()
+                    })
                     .child(todo.title.clone()),
             )
             .child(
                 Button::new(("edit", key))
                     .ghost()
                     .label("編集")
+                    .debug_selector(|| format!("edit:{}", todo.title))
                     .accessibility_label(format!("{} を編集", todo.title))
-                    .disabled(self.editing.is_some())
+                    .disabled(self.model.editing_id().is_some())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.begin_editing(id, window, cx);
                     })),
@@ -278,16 +207,14 @@ impl TodoView {
                 Button::new(("remove", key))
                     .ghost()
                     .label("削除")
+                    .debug_selector(|| format!("remove:{}", todo.title))
                     .accessibility_label(format!("{} を削除", todo.title))
-                    .disabled(
-                        self.editing
-                            .as_ref()
-                            .is_some_and(|(editing_id, _)| *editing_id == id),
-                    )
+                    .disabled(self.model.editing_id() == Some(id))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        if this.change(Change::Remove(id), cx) {
+                        if this.model.remove(id) {
                             this.input.update(cx, |input, cx| input.focus(window, cx));
                         }
+                        cx.notify();
                     })),
             )
     }
@@ -307,64 +234,55 @@ impl TodoView {
 
 impl Render for TodoView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        let complete = self.todos.iter().filter(|todo| todo.done).count();
-        let open = self.todos.len() - complete;
+        let complete = self.model.count(Filter::Done);
+        let open = self.model.count(Filter::Open);
         let counts = [
-            (Filter::All, "すべて", self.todos.len()),
+            (Filter::All, "すべて", open + complete),
             (Filter::Open, "未完了", open),
             (Filter::Done, "完了", complete),
         ];
-        let editing = self.editing.is_some();
-        let can_submit = self.db.is_some() && !self.input.read(cx).value().trim().is_empty();
-        let shown = self.todos.iter().filter(|todo| self.filter.includes(todo));
+        let editing = self.model.editing_id().is_some();
+        let can_submit = self.model.can_write() && !self.input.read(cx).value().trim().is_empty();
+        let filter = self.model.filter();
+        let shown = self.model.visible_todos();
         let has_rows = shown.clone().next().is_some();
 
         v_flex()
             .size_full()
-            .bg(rgb(0xf6f6f6))
-            .text_color(rgb(INK))
+            .bg(rgb(CANVAS))
+            .text_color(rgb(TEXT))
             .child(TitleBar::new().child(
                 h_flex().gap_2().text_sm().font_semibold()
-                    .child(Icon::new(gpui_kit_assets::IconName::ListTodo).text_color(rgb(BLUE)))
+                    .child(Icon::new(gpui_kit_assets::IconName::ListTodo).text_color(rgb(ACCENT)))
                     .child("GPUI ToDo"),
             ))
             .child(
                 h_flex().flex_1().min_h_0()
                     .child(
                         v_flex().w(px(185.)).h_full().flex_shrink_0().px_3().py_5().gap_2()
-                            .bg(rgb(0xf0f0f0)).border_r_1().border_color(rgb(BORDER))
+                            .bg(rgb(SIDEBAR)).border_r_1().border_color(rgb(OUTLINE))
                             .child(div().px_2().pb_2().text_sm().font_semibold().child("タスクリスト"))
-                            .children(counts.map(|(filter, label, count)| {
-                                let active = filter == self.filter;
-                                h_flex().gap_1().items_center()
-                                    .child(div().w(px(3.)).h(px(17.)).rounded_full()
-                                        .when(active, |element| element.bg(rgb(BLUE))))
-                                    .child(
-                                        Button::new(label).ghost().flex_1().accessibility_label(format!("{label} {count} 件"))
-                                            .when(active, |button| button.bg(rgb(0xe2edf8)))
-                                            .child(h_flex().w_full().justify_between().gap_2()
-                                                .child(label)
-                                                .child(div().text_color(rgb(MUTED)).child(count.to_string())))
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.filter = filter;
-                                                cx.notify();
-                                            })),
-                                    )
+                            .children(counts.map(|(target, label, count)| {
+                                navigation_item(label, label, count.to_string(), format!("{label} {count} 件"), target == filter,
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.model.set_filter(target);
+                                        cx.notify();
+                                    }))
+                                    .debug_selector(|| format!("filter:{label}"))
                             }))
                             .child(div().flex_1())
-                            .child(div().px_2().text_xs().text_color(rgb(MUTED))
+                            .child(div().px_2().text_xs().text_color(rgb(MUTED_TEXT))
                                 .child(concat!("バージョン ", env!("CARGO_PKG_VERSION")))),
                     )
                     .child(
                         v_flex().flex_1().min_w_0().min_h_0().h_full().px_6().pt_6().gap_4()
                             .child(v_flex().gap_1()
-                                .child(div().text_size(px(29.)).font_semibold().child(self.filter.title()))
-                                .child(div().text_sm().text_color(rgb(MUTED))
+                                .child(div().text_size(px(29.)).font_semibold().child(filter.title()))
+                                .child(div().text_sm().text_color(rgb(MUTED_TEXT))
                                     .child(format!("未完了 {open} 件 ・ 完了 {complete} 件"))))
                             .child(
-                                h_flex().gap_2().p_3().items_center().rounded_lg().bg(rgb(WHITE))
-                                    .border_1().border_color(rgb(BORDER))
-                                    .child(div().flex_1().min_w_0().child(Input::new(&self.input).aria_label("タスク名").disabled(self.db.is_none())))
+                                card(h_flex().gap_2().p_3().items_center())
+                                    .child(div().flex_1().min_w_0().debug_selector(|| "task-input".into()).child(Input::new(&self.input).aria_label("タスク名").disabled(!self.model.can_write())))
                                     .child(Button::new("submit").primary().disabled(!can_submit)
                                         .when(!editing, |button| button.icon(IconName::Plus))
                                         .label(if editing { "保存" } else { "追加" })
@@ -374,19 +292,18 @@ impl Render for TodoView {
                                             .on_click(cx.listener(|this, _, window, cx| this.finish_editing(window, cx))),
                                     )),
                             )
-                            .when_some(self.storage_error.clone(), |panel, error| {
+                            .when_some(self.model.storage_error().map(str::to_owned), |panel, error| {
                                 panel.child(div().text_sm().text_color(rgb(0xa4262c)).child(error))
                             })
                             .child(
-                                v_flex().id(("tasks", self.filter as usize)).flex_1().min_h_0()
+                                v_flex().id(("tasks", filter as usize)).flex_1().min_h_0()
                                     .overflow_y_scroll().gap_2()
                                     .children(shown.map(|todo| self.render_task(todo, cx)))
-                                    .when(!has_rows && self.db.is_some(), |list| list.child(
-                                        v_flex().items_center().justify_center().gap_3().min_h(px(160.))
-                                            .rounded_lg().border_1().border_color(rgb(BORDER)).bg(rgb(WHITE))
-                                            .child(Icon::new(gpui_kit_assets::IconName::ListTodo).size(px(24.)).text_color(rgb(BLUE)))
-                                            .child(div().text_sm().text_color(rgb(MUTED)).child(
-                                                match self.filter {
+                                    .when(!has_rows && self.model.can_write(), |list| list.child(
+                                        card(v_flex().items_center().justify_center().gap_3().min_h(px(160.)))
+                                            .child(Icon::new(gpui_kit_assets::IconName::ListTodo).size(px(24.)).text_color(rgb(ACCENT)))
+                                            .child(div().text_sm().text_color(rgb(MUTED_TEXT)).child(
+                                                match filter {
                                                     Filter::All => "タスクを追加すると、ここに表示されます。",
                                                     Filter::Open => "未完了のタスクはありません。",
                                                     Filter::Done => "完了したタスクはありません。",
@@ -396,8 +313,8 @@ impl Render for TodoView {
                             )
                             .child(
                                 h_flex().gap_3().items_center().justify_between().py_3()
-                                    .border_t_1().border_color(rgb(BORDER))
-                                    .child(div().flex_1().min_w_0().text_sm().text_color(rgb(MUTED))
+                                    .border_t_1().border_color(rgb(OUTLINE))
+                                    .child(div().flex_1().min_w_0().text_sm().text_color(rgb(MUTED_TEXT))
                                         .child(self.update_status.clone()))
                                     .child(Button::new("update").outline().flex_shrink_0()
                                         .icon(IconName::RefreshCw).label(self.update_button_label())

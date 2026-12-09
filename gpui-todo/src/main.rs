@@ -1,11 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod store;
-mod updates;
-mod view;
-
-use gpui::{App, AppContext as _, Bounds, WindowBounds, WindowOptions, px, rgb, size};
-use gpui_component::{Root, Theme, ThemeMode, TitleBar};
+use gpui::{App, AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui_component::{Root, TitleBar};
+use gpui_todo::{view::TodoView, viewmodel::TodoViewModel};
 
 fn main() {
     #[cfg(windows)]
@@ -17,14 +14,7 @@ fn main() {
         .with_assets(gpui_kit_assets::Assets)
         .run(|cx: &mut App| {
             gpui_component::init(cx);
-            Theme::change(ThemeMode::Light, None, cx);
-            Theme::update(cx, |theme| {
-                theme.colors.primary = rgb(0x0f6cbd).into();
-                theme.colors.ring = rgb(0x0f6cbd).into();
-                theme.colors.button_primary = rgb(0x0f6cbd).into();
-                theme.colors.button_primary_hover = rgb(0x115ea3).into();
-                theme.colors.button_primary_active = rgb(0x0c3b5e).into();
-            });
+            gpui_todo_fluent_ui::apply_light_theme(cx);
             cx.on_window_closed(|cx, _| cx.quit()).detach();
 
             let bounds = Bounds::centered(None, size(px(900.), px(640.)), cx);
@@ -36,7 +26,8 @@ fn main() {
                 },
                 |window, cx| {
                     window.set_window_title("GPUI ToDo");
-                    let view = cx.new(|cx| view::TodoView::new(window, cx));
+                    let model = TodoViewModel::open_default();
+                    let view = cx.new(|cx| TodoView::new(model, window, cx));
                     cx.new(|cx| Root::new(view, window, cx))
                 },
             )

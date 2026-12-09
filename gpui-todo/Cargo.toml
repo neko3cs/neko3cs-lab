@@ -3,7 +3,12 @@ name = "gpui-todo"
 version = "0.1.0"
 edition = "2024"
 
+[workspace]
+members = ["crates/fluent-ui"]
+resolver = "3"
+
 [dependencies]
+gpui-todo-fluent-ui = { path = "crates/fluent-ui" }
 anyhow = "1"
 directories = "6"
 gpui = { package = "gpui-pre", version = "=0.3.15" }

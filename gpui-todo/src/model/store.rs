@@ -4,11 +4,7 @@ use anyhow::{Context, Result};
 use directories::ProjectDirs;
 use rusqlite::{Connection, params};
 
-pub struct Todo {
-    pub id: i64,
-    pub title: String,
-    pub done: bool,
-}
+use super::Todo;
 
 pub struct Store(Connection);
 
@@ -25,7 +21,7 @@ impl Store {
         Self::open(&dir.join("todos.sqlite3"))
     }
 
-    fn open(path: &Path) -> Result<Self> {
+    pub(crate) fn open(path: &Path) -> Result<Self> {
         let db = Connection::open(path).with_context(|| path.display().to_string())?;
         db.busy_timeout(Duration::from_millis(250))?;
         db.execute_batch(
