@@ -45,8 +45,8 @@ jobs:
             echo "::error::Use release-<Cargo.toml version> as the tag."
             exit 1
           fi
-      - run: cargo fmt --check
-      - run: cargo test --locked
+      - run: cargo fmt --all --check
+      - run: cargo test --workspace --locked
       - name: Prepare .NET 8
         if: github.ref_type == 'tag' && runner.os == 'Windows'
         uses: actions/setup-dotnet@v5
