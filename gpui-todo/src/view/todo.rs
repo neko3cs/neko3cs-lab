@@ -43,12 +43,7 @@ pub struct TodoView {
 impl TodoView {
     pub fn new(model: TodoViewModel, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("タスク名を入力"));
-        let input_events =
-            cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
-                InputEvent::PressEnter { .. } => this.submit(window, cx),
-                InputEvent::Change => cx.notify(),
-                _ => {}
-            });
+        let input_events = cx.subscribe_in(&input, window, Self::on_input_event);
         Self {
             model,
             input,
@@ -56,6 +51,20 @@ impl TodoView {
             update_status: String::new(),
             updating: false,
             _input_events: input_events,
+        }
+    }
+
+    fn on_input_event(
+        &mut self,
+        _: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::PressEnter { .. } => self.submit(window, cx),
+            InputEvent::Change => cx.notify(),
+            _ => {}
         }
     }
 
@@ -80,6 +89,25 @@ impl TodoView {
     fn finish_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let draft = self.model.finish_editing();
         self.set_input(draft, window, cx);
+    }
+
+    fn select_filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
+        self.model.set_filter(filter);
+        cx.notify();
+    }
+
+    fn toggle_task(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.model.toggle(id) && self.model.filter() != Filter::All {
+            self.input.update(cx, |input, cx| input.focus(window, cx));
+        }
+        cx.notify();
+    }
+
+    fn remove_task(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.model.remove(id) {
+            self.input.update(cx, |input, cx| input.focus(window, cx));
+        }
+        cx.notify();
     }
 
     fn set_input(&self, value: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -173,12 +201,9 @@ impl TodoView {
                     .checked(todo.done)
                     .debug_selector(|| format!("complete:{}", todo.title))
                     .accessibility_label(todo.title.clone())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if this.model.toggle(id) && this.model.filter() != Filter::All {
-                            this.input.update(cx, |input, cx| input.focus(window, cx));
-                        }
-                        cx.notify();
-                    })),
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.toggle_task(id, window, cx)),
+                    ),
             )
             .child(
                 div()
@@ -199,9 +224,9 @@ impl TodoView {
                     .debug_selector(|| format!("edit:{}", todo.title))
                     .accessibility_label(format!("{} を編集", todo.title))
                     .disabled(self.model.editing_id().is_some())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.begin_editing(id, window, cx);
-                    })),
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.begin_editing(id, window, cx)),
+                    ),
             )
             .child(
                 Button::new(("remove", key))
@@ -210,12 +235,9 @@ impl TodoView {
                     .debug_selector(|| format!("remove:{}", todo.title))
                     .accessibility_label(format!("{} を削除", todo.title))
                     .disabled(self.model.editing_id() == Some(id))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if this.model.remove(id) {
-                            this.input.update(cx, |input, cx| input.focus(window, cx));
-                        }
-                        cx.notify();
-                    })),
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.remove_task(id, window, cx)),
+                    ),
             )
     }
 
@@ -264,10 +286,7 @@ impl Render for TodoView {
                             .child(div().px_2().pb_2().text_sm().font_semibold().child("タスクリスト"))
                             .children(counts.map(|(target, label, count)| {
                                 navigation_item(label, label, count.to_string(), format!("{label} {count} 件"), target == filter,
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.model.set_filter(target);
-                                        cx.notify();
-                                    }))
+                                    cx.listener(move |this, _, _, cx| this.select_filter(target, cx)))
                                     .debug_selector(|| format!("filter:{label}"))
                             }))
                             .child(div().flex_1())
