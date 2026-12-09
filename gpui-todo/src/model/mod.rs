@@ -1,7 +1,4 @@
 pub(crate) mod store;
+mod todo;
 
-pub struct Todo {
-    pub id: i64,
-    pub title: String,
-    pub done: bool,
-}
+pub use todo::Todo;
