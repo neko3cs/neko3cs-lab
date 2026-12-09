@@ -158,3 +158,23 @@ impl TodoViewModel {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 完了状態に対応する絞り込みにタスクが含まれる() {
+        for (done, expected) in [(false, Filter::Open), (true, Filter::Done)] {
+            let todo = Todo {
+                id: 1,
+                title: "見積もり".into(),
+                done,
+            };
+            assert!(Filter::All.includes(&todo));
+            for filter in [Filter::Open, Filter::Done] {
+                assert_eq!(filter.includes(&todo), filter == expected);
+            }
+        }
+    }
+}

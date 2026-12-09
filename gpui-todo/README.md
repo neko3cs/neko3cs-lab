@@ -16,10 +16,33 @@ Rust は `rust-toolchain.toml` で 1.100.0 に固定しています。Windows �
 - データは Windows では `%LOCALAPPDATA%\neko3cs\GPUI Todo\data\todos.sqlite3`、macOS では `~/Library/Application Support/com.neko3cs.GPUI-Todo/todos.sqlite3` に保存します。独立した試験データは起動前に `GPUI_TODO_DATA_DIR` へ保存先ディレクトリを指定できます。
 - アプリがネットワークへアクセスするのは、ユーザーが更新確認またはダウンロードを選んだときです。
 
-```sh
-cargo fmt --check
-cargo test --locked
+## フォルダー構成
+
+```text
+gpui-todo/
+├── crates/fluent-ui/    # 他の GPUI アプリでも使えるテーマと画面部品
+├── src/
+│   ├── main.rs         # アプリの初期化とウィンドウ生成
+│   ├── lib.rs          # アプリとテストから共用するモジュールの入口
+│   ├── view/           # GPUI による画面描画、入力イベント、フォーカス
+│   ├── viewmodel/      # タスク編集、一覧と絞り込みの状態
+│   ├── model/          # ToDo のデータ型と SQLite への保存
+│   └── utils/          # OS 別の配布・更新サービス
+└── tests/
+    ├── integrations/   # ViewModel と SQLite を結合した機能単位のテスト
+    └── e2e/            # GPUI の画面にマウスとキー入力を送り、利用手順を再現
 ```
+
+単体テストは対象の実装ファイル末尾の `#[cfg(test)]` モジュールに置きます。結合テストと E2E は `Cargo.toml` の `[[test]]` で登録しています。E2E は GPUI のテスト用ウィンドウで実行し、デバッグビルドの要素セレクターで操作対象を特定します。端末の IME や OS のウィンドウ操作は実機確認の対象です。
+
+```sh
+cargo fmt --all --check
+cargo test --workspace --locked
+cargo test --locked --test integrations
+cargo test --locked --test e2e
+```
+
+[Fluent UI 調の部品クレート](crates/fluent-ui/README.md)は Rust のパス依存として他の GPUI アプリから利用できます。
 
 ## 配布物の生成
 

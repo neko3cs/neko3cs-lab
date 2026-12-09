@@ -82,23 +82,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn changes_survive_reopening_the_database() -> Result<()> {
-        let temp = tempfile::tempdir()?;
-        let path = temp.path().join("todos.sqlite3");
-        let mut db = Store::open(&path)?;
+    fn 存在しないタスクの更新に失敗しても既存のタスクは変わらない() -> Result<()> {
+        let mut db = Store::open(Path::new(":memory:"))?;
         let rows = db.change(Change::Add("見積もり".into()))?;
         let id = rows[0].id;
-        db.change(Change::Rename(id, "見積もりを確認する".into()))?;
-        db.change(Change::Toggle(id))?;
-        drop(db);
-
-        let mut db = Store::open(&path)?;
+        assert!(
+            db.change(Change::Rename(id + 1, "対象なし".into()))
+                .is_err()
+        );
         let rows = db.list()?;
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].title, "見積もりを確認する");
-        assert!(rows[0].done);
-        assert!(db.change(Change::Remove(id))?.is_empty());
-        assert!(Store::open(&path)?.list()?.is_empty());
+        assert_eq!(rows[0].id, id);
+        assert_eq!(rows[0].title, "見積もり");
+        assert!(!rows[0].done);
         Ok(())
     }
 }

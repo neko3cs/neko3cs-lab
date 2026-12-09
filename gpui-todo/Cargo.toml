@@ -26,4 +26,13 @@ serde = { version = "1", features = ["derive"] }
 ureq = { version = "3", features = ["json"] }
 
 [dev-dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
 tempfile = "3"
+
+[[test]]
+name = "integrations"
+path = "tests/integrations/todo_persistence.rs"
+
+[[test]]
+name = "e2e"
+path = "tests/e2e/todo_workflow.rs"
