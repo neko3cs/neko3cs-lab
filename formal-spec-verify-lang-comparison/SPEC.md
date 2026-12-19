@@ -44,7 +44,7 @@
 | 4 | `ErrorDividendWithoutWithholding` | `withholding == NoWithholding && dividendInAccount` | 源泉徴収なし口座なのに配当受入ありになっている不整合 |
 | 5 | `ErrorDividendMethodMismatch` | `withholding == Withholding && dividendInAccount && dividendMethod != Proportional` | 源泉徴収あり・配当受入ありなのに株式数比例配分方式でない |
 | 6 | `ErrorTransferMismatch` | `hasTransferIn && !transferDataMatched` | 他社移管データの取得日・取得価額不一致 |
-| 7 | `ErrorTaxRefundInvalid` | `(withholding == NoWithholding && taxWithheld > 0) || refundAmount != expectedRefund` | 源泉徴収なしでの徴収発生、または年末損益通算・還付税額の計算不整合 |
+| 7 | `ErrorTaxRefundInvalid` | `withholding == NoWithholding && taxWithheld > 0` または `refundAmount != expectedRefund` | 源泉徴収なしでの徴収発生、または年末損益通算・還付税額の計算不整合 |
 | 8 | `ErrorAnnualReportMismatch` | `!reportMatched` | 年間取引報告書（顧客用／税務署提出用）の突合不一致 |
 | 9 | `Active` | 上記すべてに該当しない | 全チェック通過・正常稼働 |
 
@@ -61,7 +61,7 @@
   - `recordTrade` / `receiveDividend`: 譲渡または配当受入れを記録（`NoWithholding` 時は `withheld == 0`、`hasYtdTradeOrDividend := true` に遷移し以後の区分変更をロック）
   - `buggyChangeWithholding`（反例探索用）: ガード条件（`!hasYtdTradeOrDividend`）を忘れたバグ遷移
 - **検証すべき不変条件（Invariants）**
-  1. `Active` な口座は常に `accountCount == 1`（`<= 1`）かつ `hasMyNumber == true`
+  1. `Active` な口座は常に `accountCount == 1` かつ `hasMyNumber == true`
   2. `dividendInAccount == true` ならば `withholding == Withholding` かつ `dividendMethod == Proportional`
   3. `hasYtdTradeOrDividend == true` の状態で源泉徴収区分が変更されない（`!changedAfterActivity`）
   4. `withholding == NoWithholding` ならば `taxWithheld == 0`、かつ `0 <= refundAmount <= taxWithheld`
@@ -73,10 +73,10 @@
 | カテゴリ | ツール | 全9ステータス判定 | 還付算術計算 | 状態遷移・ロック検証 | バグ遷移の反例 |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | **SMTソルバ** | Z3 / cvc5 | 全9種 | あり | 静的ルール（矛盾・抜け穴・死にルール） | あり（Z3） |
-| **状態遷移・モデル検査** | Quint / TLA+ | 全9種 | あり | あり（`changeDividendMethod` 含む） | あり |
-| **並行・イベント検証** | SPIN / P | 主要ステータス | 省略（状態爆発回避） | あり（`changeDividendMethod` 含む） | あり（SPIN） |
-| **関係モデリング** | Alloy 6 | 8種（還付算術省略） | 省略（SATのビット幅制約） | あり（`enableDividendInAccount` / `changeDividendMethod` 含む） | あり |
-| **帰納的不変条件 + SMT** | Veil / Ivy | 状態変数で表現 | 省略（決定可能フラグメント） | あり（多顧客 `openAccount` 含む） | — |
+| **状態遷移・モデル検査** | Quint / TLA+ | 判定式は全9種（正常遷移での到達は2種） | あり | あり（`changeDividendMethod` / `receiveDividend` 含む） | あり |
+| **並行・イベント検証** | SPIN / P | SPIN: 登録直後に1回 / P: なし（不変条件のみ） | 省略（状態爆発回避） | あり（`changeDividendMethod` 含む、`receiveDividend` 省略） | あり（SPIN） |
+| **関係モデリング** | Alloy 6 | 8種（還付算術省略） | 省略（SATのビット幅制約） | あり（`enableDividendInAccount` / `changeDividendMethod` 含む、`receiveDividend` 省略） | あり |
+| **帰納的不変条件 + SMT** | Veil / Ivy | 状態変数で表現 | 省略（決定可能フラグメント） | あり（多顧客 `openAccount` 含む、`receiveDividend` 省略） | — |
 | **契約・形式仕様** | VDM++ / B-Method | 全9種 (VDM) / 主要 (B) | あり (VDM) / 省略 (B) | あり（`pre`/`post`/`inv`） | — |
 | **決定表** | DMN | 全9種 | `refundValid` として外部評価 | 静的決定表（優先度テスト含む） | — |
 | **定理証明・仕様埋込** | Lean 4 / Dafny / Rocq / Isabelle | 全9種 | あり（無界証明） | あり（Lean 4 / Dafny でロック定理・契約） | — |

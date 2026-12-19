@@ -81,7 +81,7 @@ def evaluateStatus (a : AccountInput) : AccountStatus :=
 
 /-- Active な口座が満たすべき業務不変条件 -/
 def BusinessInvariants (a : AccountInput) : Prop :=
-  a.accountCount ≤ 1 ∧
+  a.accountCount = 1 ∧
   a.hasMyNumber = true ∧
   ¬(a.changeRequested = true ∧ a.hasYtdTradeOrDividend = true) ∧
   (a.dividendInAccount = true → a.withholding = .Withholding ∧ a.dividendMethod = .Proportional) ∧
@@ -97,8 +97,9 @@ theorem expectedRefund_le_taxWithheld (g : Int) (d w : Nat) :
   unfold expectedRefund
   exact Nat.sub_le w _
 
-/-- 定理2: evaluateStatus が Active を返すなら、すべての業務不変条件が成り立つ -/
+/-- 定理2: accountCount >= 1 の前提で evaluateStatus が Active を返すなら、全業務不変条件が成り立つ -/
 theorem active_implies_invariants (a : AccountInput)
+    (hPos : a.accountCount ≥ 1)
     (h : evaluateStatus a = .Active) : BusinessInvariants a := by
   unfold evaluateStatus at h
   split at h; · contradiction
@@ -117,7 +118,7 @@ theorem active_implies_invariants (a : AccountInput)
   rename_i h_refund
   split at h; · contradiction
   rename_i h_report
-  have h_cnt : a.accountCount ≤ 1 := by omega
+  have h_cnt : a.accountCount = 1 := by omega
   have h_mn : a.hasMyNumber = true := by
     cases hm : a.hasMyNumber <;> simp_all
   have h_rep : a.reportMatched = true := by

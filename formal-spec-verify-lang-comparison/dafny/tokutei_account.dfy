@@ -81,6 +81,7 @@ method TryChangeWithholding(a: AccountInput, newType: WithholdingType) returns (
   ensures BusinessInvariants(next)
   ensures EvaluateStatus(next) == Active
   ensures a.hasYtdTradeOrDividend ==> !changed && next == a
+  ensures !a.hasYtdTradeOrDividend ==> changed
   ensures changed ==> !a.hasYtdTradeOrDividend && next.withholding == newType
 {
   if a.hasYtdTradeOrDividend {

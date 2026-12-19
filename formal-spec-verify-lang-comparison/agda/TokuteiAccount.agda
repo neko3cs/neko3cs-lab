@@ -86,12 +86,12 @@ data ValidDividendConfig : WithholdingType → Bool → DividendMethod → Set w
               → ValidDividendConfig w false m
   withDivProp : ValidDividendConfig Withholding true Proportional
 
--- 2. 正当性が型レベルで保証された Active 口座レコード
+-- 2. 正当性が型レベルで保証された Active 口座レコード (1口座 = suc zero を型で強制)
 record VerifiedActiveAccount : Set where
   constructor mkVerified
   field
     accountCount      : ℕ
-    singleAccount     : accountCount ≤ suc zero
+    singleAccount     : accountCount ≡ suc zero
     withholding       : WithholdingType
     dividendInAccount : Bool
     dividendMethod    : DividendMethod
@@ -101,7 +101,7 @@ record VerifiedActiveAccount : Set where
 exampleValidAccount : VerifiedActiveAccount
 exampleValidAccount = mkVerified
   (suc zero)
-  (s≤s z≤n)
+  refl
   Withholding
   true
   Proportional
@@ -124,6 +124,7 @@ record AccountInput : Set where
 
 open AccountInput
 
+-- 共通仕様 (SPEC.md) に基づくステータス判定関数 (accountCount >= 1 前提)
 evaluateStatus : AccountInput → AccountStatus
 evaluateStatus a =
   if (accountCount a > suc zero) then RejectedDuplicate

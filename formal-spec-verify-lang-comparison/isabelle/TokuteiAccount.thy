@@ -64,7 +64,7 @@ definition evaluate_status :: "account_input \<Rightarrow> account_status" where
 
 definition business_invariants :: "account_input \<Rightarrow> bool" where
   "business_invariants a \<longleftrightarrow>
-     account_count a \<le> 1 \<and>
+     account_count a = 1 \<and>
      has_my_number a \<and>
      \<not>(change_requested a \<and> has_ytd_activity a) \<and>
      (dividend_in_account a \<longrightarrow> withholding a = Withholding \<and> dividend_method a = Proportional) \<and>
@@ -79,6 +79,7 @@ lemma expected_refund_le_tax_withheld:
   unfolding expected_refund_def by simp
 
 theorem active_implies_invariants:
+  assumes "account_count a \<ge> 1"
   assumes "evaluate_status a = Active"
   shows "business_invariants a"
   using assms

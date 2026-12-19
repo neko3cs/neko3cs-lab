@@ -37,8 +37,8 @@
 
 | ツール | ディレクトリ | パラダイム | 検証内容 | ローカル CLI 検証 |
 | :--- | :--- | :--- | :--- | :---: |
-| **TLA+** | [`tla-plus/`](./tla-plus/TokuteiAccount.tla) | 時相論理・モデル検査 (TLC) | Quint と同じ全9ステータス判定・状態遷移を全状態探索（5,600状態）＋バグ版反例検出 | 検証済 |
-| **P** | [`p/`](./p/PSrc/TokuteiAccount.p) | 非同期イベント状態機械 (`.NET`) | `choose` による非決定的イベント送受信＋安全性モニターで 100 スケジュール・79 タイムライン検証 | 検証済 |
+| **TLA+** | [`tla-plus/`](./tla-plus/TokuteiAccount.tla) | 時相論理・モデル検査 (TLC) | Quint と同じ全9種判定式・状態遷移を全状態探索（5,600状態、正常到達は2ステータス）＋バグ版反例検出 | 検証済 |
+| **P** | [`p/`](./p/PSrc/TokuteiAccount.p) | 非同期イベント状態機械 (`.NET`) | `choose` による非決定的イベント送受信＋安全性モニターで 100 スケジュール・複数タイムライン検証 | 検証済 |
 | **SPIN** | [`spin/`](./spin/tokutei_account.pml) | Promela / LTL モデル検査 | LTL 不変条件 2 種検証＋ `-DBUGGY` による反例トレース検出 | 検証済 |
 
 ### C. 仕様埋め込み + SMT 自動検証系
@@ -100,7 +100,7 @@ uv run z3/tokutei_account.py
 # 2. cvc5 (uv + PEP 723)
 uv run cvc5/tokutei_account.py
 
-# 3. Quint (ローカル npm。simulate はランダム探索、網羅検証は Apalache 連携を使用)
+# 3. Quint (ローカル npm。simulate はランダム探索。Apalache 連携による網羅検証は本サンプルでは未実施)
 npm --prefix quint install
 npm --prefix quint run typecheck
 npm --prefix quint run test

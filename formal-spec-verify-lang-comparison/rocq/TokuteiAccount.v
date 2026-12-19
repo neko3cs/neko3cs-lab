@@ -87,7 +87,7 @@ Definition evaluateStatus (a : AccountInput) : AccountStatus :=
 
 (* Active な口座が満たすべき業務不変条件 *)
 Definition BusinessInvariants (a : AccountInput) : Prop :=
-  accountCount a <= 1 /\
+  accountCount a = 1 /\
   hasMyNumber a = true /\
   ~(changeRequested a = true /\ hasYtdTradeOrDividend a = true) /\
   (dividendInAccount a = true ->
@@ -112,14 +112,15 @@ Proof.
   lia.
 Qed.
 
-(* 定理2: evaluateStatus が Active を返すなら、全業務不変条件が成り立つ *)
+(* 定理2: 1 <= accountCount かつ evaluateStatus が Active を返すなら、全業務不変条件が成り立つ *)
 Theorem active_implies_invariants :
   forall a : AccountInput,
+    1 <= accountCount a ->
     0 <= taxWithheld a ->
     evaluateStatus a = Active ->
     BusinessInvariants a.
 Proof.
-  intros a Hw Hact.
+  intros a Hpos Hw Hact.
   unfold evaluateStatus in Hact.
   destruct (1 <? accountCount a) eqn:Edup; [discriminate|].
   destruct (hasMyNumber a) eqn:Emn; [|discriminate].
