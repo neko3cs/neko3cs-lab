@@ -1,0 +1,13 @@
+{
+  "name": "tokutei-account-quint",
+  "private": true,
+  "scripts": {
+    "typecheck": "quint typecheck tokutei_account.qnt",
+    "test": "quint test tokutei_account.qnt",
+    "simulate": "quint run tokutei_account.qnt --invariant=allInvariants --max-samples=200",
+    "simulate:buggy": "quint run tokutei_account.qnt --step=buggyStep --invariant=allInvariants --max-samples=200"
+  },
+  "devDependencies": {
+    "@informalsystems/quint": "^0.24.0"
+  }
+}
