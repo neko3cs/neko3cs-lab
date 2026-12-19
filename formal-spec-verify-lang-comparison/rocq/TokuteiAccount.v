@@ -79,7 +79,8 @@ Definition evaluateStatus (a : AccountInput) : AccountStatus :=
           && negb (eqb_dividend_method (dividendMethod a) Proportional) then
     ErrorDividendMethodMismatch
   else if hasTransferIn a && negb (transferDataMatched a) then ErrorTransferMismatch
-  else if negb (refundAmount a =? expectedRefund (realizedGain a) (dividendIncome a) (taxWithheld a)) then
+  else if (eqb_withholding (withholding a) NoWithholding && (0 <? taxWithheld a))
+          || negb (refundAmount a =? expectedRefund (realizedGain a) (dividendIncome a) (taxWithheld a)) then
     ErrorTaxRefundInvalid
   else if negb (reportMatched a) then ErrorAnnualReportMismatch
   else Active.
@@ -92,6 +93,7 @@ Definition BusinessInvariants (a : AccountInput) : Prop :=
   (dividendInAccount a = true ->
      withholding a = Withholding /\ dividendMethod a = Proportional) /\
   (hasTransferIn a = true -> transferDataMatched a = true) /\
+  (withholding a = NoWithholding -> taxWithheld a = 0) /\
   refundAmount a = expectedRefund (realizedGain a) (dividendIncome a) (taxWithheld a) /\
   0 <= refundAmount a <= taxWithheld a /\
   reportMatched a = true.
@@ -127,6 +129,8 @@ Proof.
   destruct (eqb_withholding (withholding a) Withholding && dividendInAccount a
             && negb (eqb_dividend_method (dividendMethod a) Proportional)) eqn:Edmeth; [discriminate|].
   destruct (hasTransferIn a && negb (transferDataMatched a)) eqn:Etr; [discriminate|].
+  destruct (eqb_withholding (withholding a) NoWithholding && (0 <? taxWithheld a)) eqn:Enowhtax; [discriminate|].
+  simpl in Hact.
   destruct (refundAmount a =? expectedRefund (realizedGain a) (dividendIncome a) (taxWithheld a)) eqn:Eref; [|discriminate].
   simpl in Hact.
   destruct (reportMatched a) eqn:Erep; [|discriminate].
@@ -143,7 +147,10 @@ Proof.
   - split.
     + intro Htr. rewrite Htr in Etr.
       destruct (transferDataMatched a); [reflexivity | discriminate].
-    + split; [exact Eref|].
-      split; [rewrite Eref; apply (expectedRefund_bounds _ _ _ Hw)|].
-      exact Erep.
+    + split.
+      * intro Hwh. rewrite Hwh in Enowhtax. simpl in Enowhtax.
+        apply Z.ltb_ge in Enowhtax. lia.
+      * split; [exact Eref|].
+        split; [rewrite Eref; apply (expectedRefund_bounds _ _ _ Hw)|].
+        exact Erep.
 Qed.

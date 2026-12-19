@@ -1,20 +1,21 @@
 /*
  * SPIN (Promela) による特定口座チェック業務の並行・状態遷移検証サンプル
  *
- * 正常系検証:
+ * 正常系検証 (出力に "errors: 0" があることを確認):
  *   spin -a tokutei_account.pml
  *   cc -o pan pan.c
- *   ./pan -a
+ *   ./pan -a -N inv_dividend_consistency
+ *   ./pan -a -N inv_no_change_after_activity
  *
  * バグ版 (年初取引後の区分変更ガード漏れ) の反例検出:
  *   spin -a -DBUGGY tokutei_account.pml
  *   cc -o pan pan.c
- *   ./pan -a
+ *   ./pan -a -N inv_no_change_after_activity
  */
 
 mtype = {
   WITHHOLDING, NO_WITHHOLDING,
-  PROPORTIONAL, BANK_TRANSFER,
+  PROPORTIONAL, BANK_TRANSFER, CONVENTIONAL,
   ST_ACTIVE, ST_PENDING_MY_NUMBER, ST_REJECTED_CHANGE_LOCKED,
   ST_ERR_DIVIDEND_METHOD, ST_ERR_DIVIDEND_NO_WH
 };
@@ -55,35 +56,37 @@ active proctype AccountLifecycle() {
        dividendInAccount = true
      }
   :: atomic {
+       /* 配当受取方式の変更 (比例配分以外へ変更時は配当受入を無効化) */
+       if
+       :: dividendMethod != PROPORTIONAL ->
+            dividendMethod = PROPORTIONAL
+       :: dividendMethod != BANK_TRANSFER ->
+            dividendMethod = BANK_TRANSFER;
+            dividendInAccount = false
+       :: dividendMethod != CONVENTIONAL ->
+            dividendMethod = CONVENTIONAL;
+            dividendInAccount = false
+       fi
+     }
+  :: atomic {
        /* 取引または配当受入の発生 (以後の区分変更をロック) */
        !hasYtdActivity ->
        hasYtdActivity = true
      }
   :: atomic {
-       /* 源泉徴収区分の変更 */
-#ifdef BUGGY
-       /* バグ版: !hasYtdActivity ガードを忘れている */
-       if
-       :: withholding == WITHHOLDING ->
-            withholding = NO_WITHHOLDING;
-            dividendInAccount = false
-       :: withholding == NO_WITHHOLDING ->
-            withholding = WITHHOLDING
-       fi;
-       if
-       :: hasYtdActivity -> changedAfterActivity = true
-       :: else -> skip
-       fi
-#else
+       /* 源泉徴収区分の変更 (正常版でもフラグ更新式を保持し、ガード欠落を検出可能にする) */
+#ifndef BUGGY
        !hasYtdActivity ->
+#endif
        if
        :: withholding == WITHHOLDING ->
             withholding = NO_WITHHOLDING;
-            dividendInAccount = false
+            dividendInAccount = false;
+            changedAfterActivity = changedAfterActivity || hasYtdActivity
        :: withholding == NO_WITHHOLDING ->
-            withholding = WITHHOLDING
+            withholding = WITHHOLDING;
+            changedAfterActivity = changedAfterActivity || hasYtdActivity
        fi
-#endif
      }
   :: break
   od

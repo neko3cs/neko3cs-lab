@@ -23,7 +23,7 @@ VARIABLES
   changedAfterActivity
 
 INVARIANT
-  accountCount : 0..1 &
+  accountCount : 1..1 &
   hasMyNumber : BOOL &
   withholding : WITHHOLDING &
   dividendInAccount : BOOL &
@@ -50,6 +50,17 @@ OPERATIONS
     hasMyNumber := TRUE
   END;
 
+  ChangeDividendMethod(newMethod) =
+  PRE
+    newMethod : DIV_METHOD &
+    hasMyNumber = TRUE
+  THEN
+    dividendMethod := newMethod ||
+    IF newMethod /= Proportional THEN
+      dividendInAccount := FALSE
+    END
+  END;
+
   EnableDividendInAccount =
   PRE
     hasMyNumber = TRUE &
@@ -59,6 +70,7 @@ OPERATIONS
     dividendInAccount := TRUE
   END;
 
+  /* ガード hasYtdActivity = FALSE を外すと changedAfterActivity = TRUE になり不変条件違反を検出 */
   ChangeWithholding(newType) =
   PRE
     newType : WITHHOLDING &
@@ -68,6 +80,9 @@ OPERATIONS
     withholding := newType ||
     IF newType = NoWithholding THEN
       dividendInAccount := FALSE
+    END ||
+    IF hasYtdActivity = TRUE & newType /= withholding THEN
+      changedAfterActivity := TRUE
     END
   END;
 

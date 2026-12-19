@@ -62,7 +62,7 @@ def build_context():
 
     domain = tm.mkTerm(
         Kind.AND,
-        tm.mkTerm(Kind.GEQ, v["account_count"], zero),
+        tm.mkTerm(Kind.GEQ, v["account_count"], one),
         tm.mkTerm(Kind.GEQ, v["withholding"], zero),
         tm.mkTerm(Kind.LEQ, v["withholding"], one),
         tm.mkTerm(Kind.GEQ, v["dividend_method"], zero),
@@ -89,7 +89,11 @@ def build_context():
     s = tm.mkTerm(Kind.ITE, tm.mkTerm(Kind.NOT, v["report_matched"]), st["ErrorAnnualReportMismatch"], s)
     s = tm.mkTerm(
         Kind.ITE,
-        tm.mkTerm(Kind.DISTINCT, v["refund_amount"], exp_refund),
+        tm.mkTerm(
+            Kind.OR,
+            tm.mkTerm(Kind.AND, tm.mkTerm(Kind.EQUAL, v["withholding"], one), tm.mkTerm(Kind.GT, v["tax_withheld"], zero)),
+            tm.mkTerm(Kind.DISTINCT, v["refund_amount"], exp_refund),
+        ),
         st["ErrorTaxRefundInvalid"],
         s,
     )
@@ -127,7 +131,7 @@ def build_context():
 
     invariants = tm.mkTerm(
         Kind.AND,
-        tm.mkTerm(Kind.LEQ, v["account_count"], one),
+        tm.mkTerm(Kind.EQUAL, v["account_count"], one),
         v["has_my_number"],
         tm.mkTerm(Kind.NOT, tm.mkTerm(Kind.AND, v["change_requested"], v["has_ytd_trade_or_dividend"])),
         tm.mkTerm(
@@ -140,6 +144,11 @@ def build_context():
             ),
         ),
         tm.mkTerm(Kind.OR, tm.mkTerm(Kind.NOT, v["has_transfer_in"]), v["transfer_data_matched"]),
+        tm.mkTerm(
+            Kind.OR,
+            tm.mkTerm(Kind.DISTINCT, v["withholding"], one),
+            tm.mkTerm(Kind.EQUAL, v["tax_withheld"], zero),
+        ),
         tm.mkTerm(Kind.GEQ, v["refund_amount"], zero),
         tm.mkTerm(Kind.LEQ, v["refund_amount"], v["tax_withheld"]),
         tm.mkTerm(Kind.EQUAL, v["refund_amount"], exp_refund),

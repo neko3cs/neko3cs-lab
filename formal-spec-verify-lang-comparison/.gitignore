@@ -20,6 +20,13 @@
 **/pan
 **/pan.*
 **/*.trail
+**/_spin_nvr.tmp
+
+# Dafny
+**/tokutei_account-py/
+
+# Alloy CLI output
+tokutei_account/
 
 # Rocq / Coq
 **/*.vo

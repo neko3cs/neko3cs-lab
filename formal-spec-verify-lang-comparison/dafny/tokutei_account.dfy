@@ -45,17 +45,19 @@ function ExpectedRefund(realizedGain: int, dividendIncome: nat, taxWithheld: nat
 }
 
 predicate BusinessInvariants(a: AccountInput) {
-  a.accountCount <= 1 &&
+  a.accountCount == 1 &&
   a.hasMyNumber &&
   !(a.changeRequested && a.hasYtdTradeOrDividend) &&
   (a.dividendInAccount ==> a.withholding == Withholding && a.dividendMethod == Proportional) &&
   (a.hasTransferIn ==> a.transferDataMatched) &&
+  (a.withholding == NoWithholding ==> a.taxWithheld == 0) &&
   a.refundAmount == ExpectedRefund(a.realizedGain, a.dividendIncome, a.taxWithheld) &&
   a.refundAmount <= a.taxWithheld &&
   a.reportMatched
 }
 
 function EvaluateStatus(a: AccountInput): AccountStatus
+  requires a.accountCount >= 1
   ensures EvaluateStatus(a) == Active <==> BusinessInvariants(a)
 {
   if a.accountCount > 1 then RejectedDuplicate
@@ -65,24 +67,30 @@ function EvaluateStatus(a: AccountInput): AccountStatus
   else if a.withholding == Withholding && a.dividendInAccount && a.dividendMethod != Proportional then
     ErrorDividendMethodMismatch
   else if a.hasTransferIn && !a.transferDataMatched then ErrorTransferMismatch
-  else if a.refundAmount != ExpectedRefund(a.realizedGain, a.dividendIncome, a.taxWithheld) then
+  else if (a.withholding == NoWithholding && a.taxWithheld > 0) ||
+          a.refundAmount != ExpectedRefund(a.realizedGain, a.dividendIncome, a.taxWithheld) then
     ErrorTaxRefundInvalid
   else if !a.reportMatched then ErrorAnnualReportMismatch
   else Active
 }
 
-// 事前条件・事後条件つきの源泉徴収区分変更メソッド
-method ChangeWithholding(a: AccountInput, newType: WithholdingType) returns (next: AccountInput)
+// 事前条件・事後条件つきの源泉徴収区分変更メソッド（年初取引後は拒否してロックを契約で保証）
+method TryChangeWithholding(a: AccountInput, newType: WithholdingType) returns (next: AccountInput, changed: bool)
   requires BusinessInvariants(a)
-  requires !a.hasYtdTradeOrDividend
+  requires !a.hasYtdTradeOrDividend ==> a.taxWithheld == 0
   ensures BusinessInvariants(next)
   ensures EvaluateStatus(next) == Active
-  ensures next.withholding == newType
+  ensures a.hasYtdTradeOrDividend ==> !changed && next == a
+  ensures changed ==> !a.hasYtdTradeOrDividend && next.withholding == newType
 {
+  if a.hasYtdTradeOrDividend {
+    return a, false;
+  }
   next := a.(
     withholding := newType,
     dividendInAccount := if newType == NoWithholding then false else a.dividendInAccount
   );
+  changed := true;
 }
 
 method Main() {
@@ -99,6 +107,9 @@ method Main() {
   print "配当受取方式不一致: ", EvaluateStatus(base.(dividendMethod := BankTransfer)), "\n";
   print "還付税額不整合: ", EvaluateStatus(base.(refundAmount := 15000)), "\n";
 
-  var switched := ChangeWithholding(base, NoWithholding);
-  print "区分変更後 (NoWithholding): ", EvaluateStatus(switched), ", dividendInAccount=", switched.dividendInAccount, "\n";
+  var initialAcc := base.(realizedGain := 0, dividendIncome := 0, taxWithheld := 0, refundAmount := 0);
+  var switched, ok1 := TryChangeWithholding(initialAcc, NoWithholding);
+  print "区分変更後 (年初取引前): changed=", ok1, ", status=", EvaluateStatus(switched), ", dividendInAccount=", switched.dividendInAccount, "\n";
+  var locked, ok2 := TryChangeWithholding(base.(hasYtdTradeOrDividend := true), NoWithholding);
+  print "区分変更後 (年初取引済): changed=", ok2, ", withholding=", locked.withholding, "\n";
 }

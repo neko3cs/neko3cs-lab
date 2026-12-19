@@ -10,11 +10,11 @@ Z3 (SMTソルバ) による特定口座チェック業務の検証サンプル
 検証内容:
 1. 矛盾チェック: Active ステータスに到達可能な入力が存在すること (sat)
 2. 抜け穴チェック: Active かつ業務不変条件に違反する入力が存在しないこと (unsat)
-3. 死にルールチェック: 全9ステータスに到達可能であること (sat) とテストデータ生成
+3. 死にルールチェック: 全9ステータスに到達可能であること (sat) と完全なテストデータ生成
 4. バグ検知デモ: 配当受入方式チェックを忘れたバグ仕様で抜け穴の反例を自動発見
 """
 
-from z3 import And, Bool, Datatype, If, Int, Not, Or, Solver, sat, unsat
+from z3 import And, Bool, Const, Datatype, If, Int, Not, Or, Solver, sat, unsat
 
 # 列挙型の定義
 WithholdingType = Datatype("WithholdingType")
@@ -50,9 +50,9 @@ def make_vars():
     v = {
         "account_count": Int("account_count"),
         "has_my_number": Bool("has_my_number"),
-        "withholding": WithholdingType.Withholding,  # placeholder
+        "withholding": Const("withholding", WithholdingType),
         "dividend_in_account": Bool("dividend_in_account"),
-        "dividend_method": DividendMethod.Proportional,  # placeholder
+        "dividend_method": Const("dividend_method", DividendMethod),
         "change_requested": Bool("change_requested"),
         "has_ytd_trade_or_dividend": Bool("has_ytd_trade_or_dividend"),
         "has_transfer_in": Bool("has_transfer_in"),
@@ -63,13 +63,9 @@ def make_vars():
         "refund_amount": Int("refund_amount"),
         "report_matched": Bool("report_matched"),
     }
-    from z3 import Const
-
-    v["withholding"] = Const("withholding", WithholdingType)
-    v["dividend_method"] = Const("dividend_method", DividendMethod)
 
     domain_constraints = And(
-        v["account_count"] >= 0,
+        v["account_count"] >= 1,
         v["dividend_income"] >= 0,
         v["tax_withheld"] >= 0,
         v["refund_amount"] >= 0,
@@ -89,10 +85,14 @@ def expected_refund(v):
 def evaluate_status(v, *, buggy_skip_dividend_method: bool = False):
     """優先度付きステータス判定ロジック (SPEC.md 準拠)"""
     exp_refund = expected_refund(v)
+    tax_invalid = Or(
+        And(v["withholding"] == WithholdingType.NoWithholding, v["tax_withheld"] > 0),
+        v["refund_amount"] != exp_refund,
+    )
 
     s = AccountStatus.Active
     s = If(Not(v["report_matched"]), AccountStatus.ErrorAnnualReportMismatch, s)
-    s = If(v["refund_amount"] != exp_refund, AccountStatus.ErrorTaxRefundInvalid, s)
+    s = If(tax_invalid, AccountStatus.ErrorTaxRefundInvalid, s)
     s = If(
         And(v["has_transfer_in"], Not(v["transfer_data_matched"])),
         AccountStatus.ErrorTransferMismatch,
@@ -126,7 +126,7 @@ def evaluate_status(v, *, buggy_skip_dividend_method: bool = False):
 def business_invariants(v):
     """Active な口座が必ず満たすべき業務不変条件"""
     return And(
-        v["account_count"] <= 1,
+        v["account_count"] == 1,
         v["has_my_number"],
         Not(And(v["change_requested"], v["has_ytd_trade_or_dividend"])),
         Or(
@@ -137,6 +137,7 @@ def business_invariants(v):
             ),
         ),
         Or(Not(v["has_transfer_in"]), v["transfer_data_matched"]),
+        Or(v["withholding"] != WithholdingType.NoWithholding, v["tax_withheld"] == 0),
         v["refund_amount"] >= 0,
         v["refund_amount"] <= v["tax_withheld"],
         v["refund_amount"] == expected_refund(v),
@@ -169,11 +170,12 @@ def main():
         res = s.check()
         assert res == sat, f"死にルール検出: {name} に到達不能"
         m = s.model()
+        ev = lambda key: m.eval(v[key], model_completion=True)
         print(
             f"  [REACHABLE] {name:<32} | "
-            f"cnt={m[v['account_count']]}, myNum={m[v['has_my_number']]}, "
-            f"wh={m[v['withholding']]}, divIn={m[v['dividend_in_account']]}, "
-            f"divM={m[v['dividend_method']]}, refund={m[v['refund_amount']]}"
+            f"cnt={ev('account_count')}, myNum={ev('has_my_number')}, "
+            f"wh={ev('withholding')}, divIn={ev('dividend_in_account')}, "
+            f"divM={ev('dividend_method')}, tax={ev('tax_withheld')}, refund={ev('refund_amount')}"
         )
 
     print("\n=== 4. バグ検知デモ (配当受入方式チェックを忘れた場合) ===")
@@ -185,9 +187,9 @@ def main():
     m = s.model()
     print(
         "EXPECTED COUNTEREXAMPLE FOUND (sat): "
-        f"withholding={m[v['withholding']]}, "
-        f"dividend_in_account={m[v['dividend_in_account']]}, "
-        f"dividend_method={m[v['dividend_method']]}"
+        f"withholding={m.eval(v['withholding'], model_completion=True)}, "
+        f"dividend_in_account={m.eval(v['dividend_in_account'], model_completion=True)}, "
+        f"dividend_method={m.eval(v['dividend_method'], model_completion=True)}"
     )
 
 

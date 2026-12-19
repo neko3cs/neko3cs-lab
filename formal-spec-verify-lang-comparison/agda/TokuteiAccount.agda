@@ -1,5 +1,7 @@
 -- Agda による特定口座チェック業務の依存型モデリングと健全性証明
 --
+-- 注: 依存型による制約エンコード (ValidDividendConfig) に焦点を絞るため、
+--     還付税額の算術計算と ErrorTaxRefundInvalid は省略しています (SPEC.md 参照)。
 -- 標準ライブラリ非依存の単一ファイル構成
 -- 実行方法:
 --   agda TokuteiAccount.agda

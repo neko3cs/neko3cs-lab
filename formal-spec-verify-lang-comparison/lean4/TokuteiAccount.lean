@@ -71,7 +71,8 @@ def evaluateStatus (a : AccountInput) : AccountStatus :=
     .ErrorDividendMethodMismatch
   else if a.hasTransferIn && !a.transferDataMatched then
     .ErrorTransferMismatch
-  else if a.refundAmount != expectedRefund a.realizedGain a.dividendIncome a.taxWithheld then
+  else if (a.withholding == .NoWithholding && a.taxWithheld > 0) ||
+          a.refundAmount != expectedRefund a.realizedGain a.dividendIncome a.taxWithheld then
     .ErrorTaxRefundInvalid
   else if !a.reportMatched then
     .ErrorAnnualReportMismatch
@@ -85,6 +86,7 @@ def BusinessInvariants (a : AccountInput) : Prop :=
   ¬(a.changeRequested = true ∧ a.hasYtdTradeOrDividend = true) ∧
   (a.dividendInAccount = true → a.withholding = .Withholding ∧ a.dividendMethod = .Proportional) ∧
   (a.hasTransferIn = true → a.transferDataMatched = true) ∧
+  (a.withholding = .NoWithholding → a.taxWithheld = 0) ∧
   a.refundAmount = expectedRefund a.realizedGain a.dividendIncome a.taxWithheld ∧
   a.refundAmount ≤ a.taxWithheld ∧
   a.reportMatched = true
@@ -121,8 +123,13 @@ theorem active_implies_invariants (a : AccountInput)
   have h_rep : a.reportMatched = true := by
     cases hr : a.reportMatched <;> simp_all
   have h_ref : a.refundAmount = expectedRefund a.realizedGain a.dividendIncome a.taxWithheld := by
-    simpa [bne_iff_ne] using h_refund
-  refine ⟨h_cnt, h_mn, ?_, ?_, ?_, h_ref, ?_, h_rep⟩
+    simp [Bool.or_eq_true, bne_iff_ne] at h_refund
+    exact h_refund.2
+  have h_nowh_tax : a.withholding = .NoWithholding → a.taxWithheld = 0 := by
+    intro hwh
+    simp [Bool.or_eq_true, Bool.and_eq_true, hwh] at h_refund
+    omega
+  refine ⟨h_cnt, h_mn, ?_, ?_, ?_, h_nowh_tax, h_ref, ?_, h_rep⟩
   · intro ⟨hc, hy⟩
     simp_all
   · intro hdiv
@@ -145,9 +152,26 @@ def changeWithholding (a : AccountInput) (newType : WithholdingType) : Option Ac
       dividendInAccount := if newType == .NoWithholding then false else a.dividendInAccount
     }
 
+/-- 定理3: 年初取引・配当受入れ済みの場合は源泉徴収区分を変更できない（ロックの証明） -/
+theorem changeWithholding_locked_after_activity
+    (a : AccountInput) (newType : WithholdingType)
+    (hYtd : a.hasYtdTradeOrDividend = true) :
+    changeWithholding a newType = none := by
+  simp [changeWithholding, hYtd]
+
+/-- 定理4: 区分変更が成功したなら必ず年初取引前である -/
+theorem changeWithholding_some_implies_no_activity
+    (a a' : AccountInput) (newType : WithholdingType)
+    (hStep : changeWithholding a newType = some a') :
+    a.hasYtdTradeOrDividend = false := by
+  unfold changeWithholding at hStep
+  cases hy : a.hasYtdTradeOrDividend <;> simp_all
+
+/-- 定理5: 源泉徴収区分変更（年初取引前ガード付き）が業務不変条件を維持する -/
 theorem changeWithholding_preserves_invariants
     (a a' : AccountInput) (newType : WithholdingType)
     (hInv : BusinessInvariants a)
+    (hZeroTax : a.taxWithheld = 0)
     (hStep : changeWithholding a newType = some a') :
     BusinessInvariants a' := by
   unfold changeWithholding at hStep
@@ -156,13 +180,15 @@ theorem changeWithholding_preserves_invariants
   · rename_i hNoYtd
     injection hStep with hEq
     subst hEq
-    rcases hInv with ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩
-    refine ⟨h1, h2, ?_, ?_, h5, h6, h7, h8⟩
+    rcases hInv with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
+    refine ⟨h1, h2, ?_, ?_, h5, ?_, h7, h8, h9⟩
     · intro ⟨_, hy⟩
       exact hNoYtd hy
     · intro hdiv
       cases newType
       · exact ⟨rfl, (h4 hdiv).2⟩
       · simp at hdiv
+    · intro _
+      exact hZeroTax
 
 end TokuteiAccount

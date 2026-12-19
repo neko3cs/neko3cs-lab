@@ -1,10 +1,10 @@
 // Quint による特定口座チェック業務の状態遷移・不変条件検証サンプル
 //
 // 実行方法:
-//   npx -y @informalsystems/quint typecheck tokutei_account.qnt
-//   npx -y @informalsystems/quint test tokutei_account.qnt
-//   npx -y @informalsystems/quint run tokutei_account.qnt --invariant=allInvariants
-//   npx -y @informalsystems/quint run tokutei_account.qnt --step=buggyStep --invariant=allInvariants
+//   npm run typecheck
+//   npm run test
+//   npm run simulate        (ランダムシミュレーションによる不変条件チェック)
+//   npm run simulate:buggy  (ガード漏れバグ版の反例トレース探索)
 
 module tokutei_account {
 
@@ -67,7 +67,8 @@ module tokutei_account {
     else if (a.withholding == Withholding and a.dividendInAccount and a.dividendMethod != Proportional)
       ErrorDividendMethodMismatch
     else if (a.hasTransferIn and not(a.transferDataMatched)) ErrorTransferMismatch
-    else if (a.refundAmount != expectedRefund(a)) ErrorTaxRefundInvalid
+    else if ((a.withholding == NoWithholding and a.taxWithheld > 0) or a.refundAmount != expectedRefund(a))
+      ErrorTaxRefundInvalid
     else if (not(a.reportMatched)) ErrorAnnualReportMismatch
     else Active
   }
@@ -101,6 +102,7 @@ module tokutei_account {
   }
 
   // 源泉徴収区分の変更 (年初最初の譲渡・配当受入れ前のみ許可)
+  // ガードを外した際に不変条件違反を検出できるよう、正常版でもフラグを更新する
   action changeWithholding(newType: WithholdingType): bool = all {
     account.hasMyNumber,
     not(account.hasYtdTradeOrDividend),
@@ -108,8 +110,21 @@ module tokutei_account {
     account' = {
       ...account,
       withholding: newType,
-      // 源泉徴収なしへ切り替える場合は配当受入も無効化
       dividendInAccount: if (newType == NoWithholding) false else account.dividendInAccount
+    },
+    withholdingChangedAfterTrade' = (
+      withholdingChangedAfterTrade or (account.hasYtdTradeOrDividend and newType != account.withholding)
+    )
+  }
+
+  // 配当受取方式の変更 (株式数比例配分方式以外へ変更する場合は配当受入を無効化)
+  action changeDividendMethod(newMethod: DividendMethod): bool = all {
+    account.hasMyNumber,
+    newMethod != account.dividendMethod,
+    account' = {
+      ...account,
+      dividendMethod: newMethod,
+      dividendInAccount: if (newMethod != Proportional) false else account.dividendInAccount
     },
     withholdingChangedAfterTrade' = withholdingChangedAfterTrade
   }
@@ -123,10 +138,11 @@ module tokutei_account {
     withholdingChangedAfterTrade' = withholdingChangedAfterTrade
   }
 
-  // 譲渡取引の記録 (以後の源泉徴収区分変更をロック)
+  // 譲渡取引の記録 (NoWithholding 口座では源泉徴収額は常に 0)
   action recordTrade(gain: int, withheld: int): bool = all {
     account.hasMyNumber,
     withheld >= 0,
+    account.withholding == NoWithholding implies withheld == 0,
     val nextGain = account.realizedGain + gain
     val nextWithheld = account.taxWithheld + withheld
     val nextAcc = {
@@ -158,15 +174,19 @@ module tokutei_account {
   }
 
   // バグ版: 年初取引済みチェックを忘れた源泉徴収区分変更
-  action buggyChangeWithholding = all {
-    account.hasMyNumber,
+  action buggyChangeWithholding = {
     val nextType = if (account.withholding == Withholding) NoWithholding else Withholding
-    account' = {
-      ...account,
-      withholding: nextType,
-      dividendInAccount: if (nextType == NoWithholding) false else account.dividendInAccount
-    },
-    withholdingChangedAfterTrade' = (account.hasYtdTradeOrDividend or withholdingChangedAfterTrade)
+    all {
+      account.hasMyNumber,
+      account' = {
+        ...account,
+        withholding: nextType,
+        dividendInAccount: if (nextType == NoWithholding) false else account.dividendInAccount
+      },
+      withholdingChangedAfterTrade' = (
+        withholdingChangedAfterTrade or (account.hasYtdTradeOrDividend and nextType != account.withholding)
+      )
+    }
   }
 
   // 正しい1ステップ
@@ -174,6 +194,9 @@ module tokutei_account {
     registerMyNumber,
     changeWithholding(NoWithholding),
     changeWithholding(Withholding),
+    changeDividendMethod(Proportional),
+    changeDividendMethod(BankTransfer),
+    changeDividendMethod(Conventional),
     enableDividendInAccount,
     nondet gain = Set(-50000, 100000).oneOf()
     nondet wh = Set(0, 20000).oneOf()
@@ -190,11 +213,13 @@ module tokutei_account {
   }
 
   // 不変条件
-  val invSingleAccount = account.accountCount <= 1
+  val invSingleAccount = account.accountCount == 1
   val invDividendConsistency =
     account.dividendInAccount implies (
       account.withholding == Withholding and account.dividendMethod == Proportional
     )
+  val invNoWithholdingZeroTax =
+    account.withholding == NoWithholding implies account.taxWithheld == 0
   val invNoChangeAfterTrade = not(withholdingChangedAfterTrade)
   val invRefundBounds =
     account.refundAmount >= 0 and account.refundAmount <= account.taxWithheld
@@ -204,6 +229,7 @@ module tokutei_account {
   val allInvariants = and {
     invSingleAccount,
     invDividendConsistency,
+    invNoWithholdingZeroTax,
     invNoChangeAfterTrade,
     invRefundBounds,
     invActiveWhenMyNumberRegistered,

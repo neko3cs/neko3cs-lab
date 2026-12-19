@@ -1,9 +1,7 @@
 // Alloy 6 による特定口座チェック業務の関係モデリング・時相検証サンプル
 //
-// 検証対象:
-// - 顧客・金融機関・特定口座の関係制約 (1金融機関1口座)
-// - 配当受入方式の整合性 (源泉徴収あり + 配当受入あり => 株式数比例配分方式)
-// - 状態遷移 (年初取引後の源泉徴収区分変更の禁止) とバグ入り遷移の反例発見
+// 注: SAT ベースの有限ビット幅制約を避けるため、還付税額の算術計算
+//     (ErrorTaxRefundInvalid) は省略し、関係制約と状態遷移に焦点を当てています (SPEC.md 参照)。
 
 sig Customer {}
 sig Broker {}
@@ -22,6 +20,8 @@ enum AccountStatus {
   Active
 }
 
+enum Bool { True }
+
 sig TokuteiAccount {
   owner: one Customer,
   broker: one Broker,
@@ -36,14 +36,12 @@ sig TokuteiAccount {
   var reportMatched: lone Bool
 }
 
-enum Bool { True }
-
 // 重複開設判定: 同じ (owner, broker) を持つ別口座が存在するか
 pred isDuplicate[a: TokuteiAccount] {
   some b: TokuteiAccount - a | b.owner = a.owner and b.broker = a.broker
 }
 
-// 共通仕様 (SPEC.md) に基づく口座ステータス判定
+// 共通仕様 (SPEC.md) に基づく口座ステータス判定 (還付算術を除く 8 ステータス)
 fun evaluateStatus[a: TokuteiAccount]: one AccountStatus {
   isDuplicate[a] => RejectedDuplicate
   else no a.hasMyNumber => PendingMyNumber
@@ -81,6 +79,36 @@ pred unchanged[a: TokuteiAccount] {
   a.hasTransferIn' = a.hasTransferIn
   a.transferDataMatched' = a.transferDataMatched
   a.reportMatched' = a.reportMatched
+}
+
+// 配当受入れの有効化 (源泉徴収あり かつ 株式数比例配分方式が前提)
+pred enableDividendInAccount[a: TokuteiAccount] {
+  a.withholding = Withholding
+  a.dividendMethod = Proportional
+  some a.dividendInAccount'
+  a.hasMyNumber' = a.hasMyNumber
+  a.withholding' = a.withholding
+  a.dividendMethod' = a.dividendMethod
+  a.changeRequested' = a.changeRequested
+  a.hasYtdTradeOrDividend' = a.hasYtdTradeOrDividend
+  a.hasTransferIn' = a.hasTransferIn
+  a.transferDataMatched' = a.transferDataMatched
+  a.reportMatched' = a.reportMatched
+  all other: TokuteiAccount - a | unchanged[other]
+}
+
+// 配当受取方式の変更 (比例配分方式以外へ変更する場合は配当受入れを無効化)
+pred changeDividendMethod[a: TokuteiAccount, nextMethod: DividendMethod] {
+  a.dividendMethod' = nextMethod
+  nextMethod != Proportional implies no a.dividendInAccount' else a.dividendInAccount' = a.dividendInAccount
+  a.hasMyNumber' = a.hasMyNumber
+  a.withholding' = a.withholding
+  a.changeRequested' = a.changeRequested
+  a.hasYtdTradeOrDividend' = a.hasYtdTradeOrDividend
+  a.hasTransferIn' = a.hasTransferIn
+  a.transferDataMatched' = a.transferDataMatched
+  a.reportMatched' = a.reportMatched
+  all other: TokuteiAccount - a | unchanged[other]
 }
 
 // 正しい源泉徴収区分変更 (年初取引・配当受入れ前のみ許可)
@@ -134,6 +162,8 @@ pred validTraces {
   init
   always (
     stutter
+    or (some a: TokuteiAccount | enableDividendInAccount[a])
+    or (some a: TokuteiAccount, m: DividendMethod | changeDividendMethod[a, m])
     or (some a: TokuteiAccount, t: WithholdingType | changeWithholding[a, t])
     or (some a: TokuteiAccount | recordTrade[a])
   )
@@ -143,6 +173,8 @@ pred buggyTraces {
   init
   always (
     stutter
+    or (some a: TokuteiAccount | enableDividendInAccount[a])
+    or (some a: TokuteiAccount, m: DividendMethod | changeDividendMethod[a, m])
     or (some a: TokuteiAccount, t: WithholdingType | buggyChangeWithholding[a, t])
     or (some a: TokuteiAccount | recordTrade[a])
   )
@@ -167,4 +199,6 @@ assert BuggySpecViolatesLock {
 
 check ValidSpecPreservesInvariants for 3 but 5 steps
 check BuggySpecViolatesLock for 2 but 4 steps
-run ShowValidExample { validTraces and eventually (some a: TokuteiAccount | some a.hasYtdTradeOrDividend) } for 2 but 4 steps
+run ShowDividendEnabledExample {
+  validTraces and eventually (some a: TokuteiAccount | some a.dividendInAccount and some a.hasYtdTradeOrDividend)
+} for 2 but 5 steps

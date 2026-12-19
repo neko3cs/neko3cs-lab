@@ -47,6 +47,14 @@ action registerMyNumber (c : customer) {
   hasMyNumber c := true
 }
 
+action changeDividendMethod (c : customer) (isProportional : Bool) {
+  require opened c
+  require hasMyNumber c
+  proportional c := isProportional
+  if ¬ isProportional then
+    dividendInAccount c := false
+}
+
 action enableDividendInAccount (c : customer) {
   require opened c
   require hasMyNumber c
@@ -55,10 +63,14 @@ action enableDividendInAccount (c : customer) {
   dividendInAccount c := true
 }
 
+-- ガード `require ¬ hasYtdActivity c` を外すと changedAfterActivity が true になり
+-- 不変条件 no_change_after_activity の反例が自動検出される
 action changeWithholding (c : customer) (newWithholding : Bool) {
   require opened c
   require hasMyNumber c
   require ¬ hasYtdActivity c
+  if hasYtdActivity c ∧ newWithholding ≠ withholding c then
+    changedAfterActivity c := true
   withholding c := newWithholding
   if ¬ newWithholding then
     dividendInAccount c := false

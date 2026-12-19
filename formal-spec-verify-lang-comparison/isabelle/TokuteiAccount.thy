@@ -56,7 +56,8 @@ definition evaluate_status :: "account_input \<Rightarrow> account_status" where
       else if withholding a = Withholding \<and> dividend_in_account a \<and> dividend_method a \<noteq> Proportional then
         ErrorDividendMethodMismatch
       else if has_transfer_in a \<and> \<not> transfer_data_matched a then ErrorTransferMismatch
-      else if refund_amount a \<noteq> expected_refund (realized_gain a) (dividend_income a) (tax_withheld a) then
+      else if (withholding a = NoWithholding \<and> tax_withheld a > 0) \<or>
+              refund_amount a \<noteq> expected_refund (realized_gain a) (dividend_income a) (tax_withheld a) then
         ErrorTaxRefundInvalid
       else if \<not> report_matched a then ErrorAnnualReportMismatch
       else Active)"
@@ -68,6 +69,7 @@ definition business_invariants :: "account_input \<Rightarrow> bool" where
      \<not>(change_requested a \<and> has_ytd_activity a) \<and>
      (dividend_in_account a \<longrightarrow> withholding a = Withholding \<and> dividend_method a = Proportional) \<and>
      (has_transfer_in a \<longrightarrow> transfer_data_matched a) \<and>
+     (withholding a = NoWithholding \<longrightarrow> tax_withheld a = 0) \<and>
      refund_amount a = expected_refund (realized_gain a) (dividend_income a) (tax_withheld a) \<and>
      refund_amount a \<le> tax_withheld a \<and>
      report_matched a"
