@@ -1,0 +1,49 @@
+# Lean 4 / Veil
+**/.lake/
+**/generated/
+
+# Python / uv
+**/.venv/
+**/__pycache__/
+**/*.pyc
+
+# Node / npm
+**/node_modules/
+
+# .NET / P
+**/bin/
+**/obj/
+**/PGenerated/
+**/PCheckerOutput/
+
+# SPIN
+**/pan
+**/pan.*
+**/*.trail
+**/_spin_nvr.tmp
+
+# Dafny
+**/tokutei_account-py/
+
+# Alloy CLI output
+tokutei_account/
+
+# Rocq / Coq
+**/*.vo
+**/*.vok
+**/*.vos
+**/*.glob
+**/.*.aux
+**/.lia.cache
+
+# Agda
+**/*.agdai
+
+# TLA+
+**/states/
+
+# Downloaded jars / tools
+tools/
+
+# Local tool caches
+**/.local/

@@ -1,0 +1,10 @@
+name = "tokutei-account"
+version = "0.1.0"
+defaultTargets = ["TokuteiAccount", "tokutei-account"]
+
+[[lean_lib]]
+name = "TokuteiAccount"
+
+[[lean_exe]]
+name = "tokutei-account"
+root = "Main"
