@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             id="TokuteiAccountDefinitions"
+             name="TokuteiAccountCheck"
+             namespace="https://neko3cs.example/dmn/tokutei-account">
+  <decision id="EvaluateAccountStatus" name="特定口座ステータス判定">
+    <decisionTable id="AccountStatusTable" hitPolicy="FIRST">
+      <input id="in_accountCount" label="口座数">
+        <inputExpression typeRef="number"><text>accountCount</text></inputExpression>
+      </input>
+      <input id="in_hasMyNumber" label="マイナンバー告知済み">
+        <inputExpression typeRef="boolean"><text>hasMyNumber</text></inputExpression>
+      </input>
+      <input id="in_changeRequested" label="区分変更申込">
+        <inputExpression typeRef="boolean"><text>changeRequested</text></inputExpression>
+      </input>
+      <input id="in_hasYtdTradeOrDividend" label="年初取引・配当済">
+        <inputExpression typeRef="boolean"><text>hasYtdTradeOrDividend</text></inputExpression>
+      </input>
+      <input id="in_withholding" label="源泉徴収区分">
+        <inputExpression typeRef="string"><text>withholding</text></inputExpression>
+      </input>
+      <input id="in_dividendInAccount" label="配当受入あり">
+        <inputExpression typeRef="boolean"><text>dividendInAccount</text></inputExpression>
+      </input>
+      <input id="in_dividendMethod" label="配当受取方式">
+        <inputExpression typeRef="string"><text>dividendMethod</text></inputExpression>
+      </input>
+      <input id="in_hasTransferIn" label="移管入庫あり">
+        <inputExpression typeRef="boolean"><text>hasTransferIn</text></inputExpression>
+      </input>
+      <input id="in_transferDataMatched" label="移管データ一致">
+        <inputExpression typeRef="boolean"><text>transferDataMatched</text></inputExpression>
+      </input>
+      <input id="in_refundValid" label="還付税額整合">
+        <inputExpression typeRef="boolean"><text>refundValid</text></inputExpression>
+      </input>
+      <input id="in_reportMatched" label="年間報告書突合一致">
+        <inputExpression typeRef="boolean"><text>reportMatched</text></inputExpression>
+      </input>
+      <output id="out_status" label="口座ステータス" name="status" typeRef="string"/>
+
+      <!-- Rule 1: 重複開設 -->
+      <rule id="r1">
+        <inputEntry><text>&gt; 1</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"RejectedDuplicate"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 2: マイナンバー未告知 -->
+      <rule id="r2">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>false</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"PendingMyNumber"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 3: 年初取引後の区分変更 -->
+      <rule id="r3">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>true</text></inputEntry>
+        <inputEntry><text>true</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"RejectedChangeLocked"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 4: 源泉徴収なしなのに配当受入あり -->
+      <rule id="r4">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"NoWithholding"</text></inputEntry>
+        <inputEntry><text>true</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"ErrorDividendWithoutWithholding"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 5: 配当受入ありなのに株式数比例配分方式でない -->
+      <rule id="r5">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"Withholding"</text></inputEntry>
+        <inputEntry><text>true</text></inputEntry>
+        <inputEntry><text>not("Proportional")</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"ErrorDividendMethodMismatch"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 6: 移管データ不一致 -->
+      <rule id="r6">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>true</text></inputEntry>
+        <inputEntry><text>false</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"ErrorTransferMismatch"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 7: 還付税額不整合 -->
+      <rule id="r7">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>false</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"ErrorTaxRefundInvalid"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 8: 年間報告書突合不一致 -->
+      <rule id="r8">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>false</text></inputEntry>
+        <outputEntry><text>"ErrorAnnualReportMismatch"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 9: 正常 -->
+      <rule id="r9">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"Active"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

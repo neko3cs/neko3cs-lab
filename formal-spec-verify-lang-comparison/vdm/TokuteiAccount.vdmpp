@@ -1,0 +1,94 @@
+-- VDM++ による特定口座チェック業務の契約ベース仕様 (inv / pre / post)
+--
+-- 検証方法 (VDMJ):
+--   java -jar ../tools/vdmj.jar -vdmpp -strict TokuteiAccount.vdmpp
+
+class TokuteiAccount
+
+types
+  public WithholdingType = <Withholding> | <NoWithholding>;
+  public DividendMethod = <Proportional> | <BankTransfer> | <Conventional>;
+  public AccountStatus =
+    <RejectedDuplicate> |
+    <PendingMyNumber> |
+    <RejectedChangeLocked> |
+    <ErrorDividendWithoutWithholding> |
+    <ErrorDividendMethodMismatch> |
+    <ErrorTransferMismatch> |
+    <ErrorTaxRefundInvalid> |
+    <ErrorAnnualReportMismatch> |
+    <Active>;
+
+instance variables
+  private accountCount : nat := 1;
+  private hasMyNumber : bool := false;
+  private withholding : WithholdingType := <Withholding>;
+  private dividendInAccount : bool := false;
+  private dividendMethod : DividendMethod := <Proportional>;
+  private changeRequested : bool := false;
+  private hasYtdActivity : bool := false;
+  private hasTransferIn : bool := false;
+  private transferDataMatched : bool := true;
+  private realizedGain : int := 0;
+  private dividendIncome : nat := 0;
+  private taxWithheld : nat := 0;
+  private refundAmount : nat := 0;
+  private reportMatched : bool := true;
+
+  -- クラス不変条件 (常に成り立つべき整合性)
+  inv accountCount <= 1;
+  inv dividendInAccount => (withholding = <Withholding> and dividendMethod = <Proportional>);
+  inv refundAmount <= taxWithheld;
+
+functions
+  public static ExpectedRefund : int * nat * nat -> nat
+  ExpectedRefund(gain, divIncome, withheld) ==
+    let total : int = gain + divIncome,
+        netTaxable : nat = if total > 0 then total else 0,
+        expectedTax : nat = (netTaxable * 20) div 100
+    in if withheld > expectedTax then withheld - expectedTax else 0
+  post RESULT <= withheld;
+
+operations
+  public EvaluateStatus : () ==> AccountStatus
+  EvaluateStatus() ==
+    if accountCount > 1 then return <RejectedDuplicate>
+    elseif not hasMyNumber then return <PendingMyNumber>
+    elseif changeRequested and hasYtdActivity then return <RejectedChangeLocked>
+    elseif withholding = <NoWithholding> and dividendInAccount then
+      return <ErrorDividendWithoutWithholding>
+    elseif withholding = <Withholding> and dividendInAccount and dividendMethod <> <Proportional> then
+      return <ErrorDividendMethodMismatch>
+    elseif hasTransferIn and not transferDataMatched then
+      return <ErrorTransferMismatch>
+    elseif refundAmount <> ExpectedRefund(realizedGain, dividendIncome, taxWithheld) then
+      return <ErrorTaxRefundInvalid>
+    elseif not reportMatched then
+      return <ErrorAnnualReportMismatch>
+    else return <Active>;
+
+  public RegisterMyNumber : () ==> ()
+  RegisterMyNumber() ==
+    hasMyNumber := true
+  pre not hasMyNumber
+  post hasMyNumber;
+
+  public ChangeWithholding : WithholdingType ==> ()
+  ChangeWithholding(newType) == (
+    withholding := newType;
+    if newType = <NoWithholding> then dividendInAccount := false
+  )
+  pre hasMyNumber and not hasYtdActivity
+  post withholding = newType;
+
+  public RecordTrade : int * nat ==> ()
+  RecordTrade(gain, withheld) == (
+    hasYtdActivity := true;
+    realizedGain := realizedGain + gain;
+    taxWithheld := taxWithheld + withheld;
+    refundAmount := ExpectedRefund(realizedGain, dividendIncome, taxWithheld)
+  )
+  pre hasMyNumber
+  post hasYtdActivity and refundAmount <= taxWithheld;
+
+end TokuteiAccount
