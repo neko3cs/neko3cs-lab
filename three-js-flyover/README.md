@@ -2,6 +2,10 @@
 
 Three.js だけで、寺のある山あいを白鷺と飛ぶ映像をコードから生成する試作です。外部の 3D モデルや画像は使っていません。
 
+公開先: https://neko3cs.github.io/neko3cs-lab/three-js-flyover/
+
+`main` に変更が入ると、`.github/workflows/pages.yml` が GitHub Pages へ公開します。
+
 ## 実行方法
 
 ```bash
