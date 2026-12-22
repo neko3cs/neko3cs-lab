@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flyover</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #0b0e10;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    #hint {
+      position: fixed;
+      left: 12px;
+      bottom: 10px;
+      font: 12px system-ui, sans-serif;
+      color: #fff;
+      text-shadow: 0 1px 3px #000;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="hint">生成中…</div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+
+</html>
