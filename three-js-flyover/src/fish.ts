@@ -1,29 +1,51 @@
 import * as THREE from "three";
 import { time } from "./atmosphere.ts";
+import { loft } from "./loft.ts";
 
-/** 頭が +z を向く、長さ 1 の魚。 */
+/** 頭が +z を向く、長さ約 1 の魚。 */
 function fishGeometry(): THREE.BufferGeometry {
-  const body = new THREE.SphereGeometry(0.5, 14, 10).scale(0.22, 0.34, 1);
-  const position = body.getAttribute("position");
-  const colors = new Float32Array(position.count * 3);
-  const back = new THREE.Color(0x3d5a63);
-  const belly = new THREE.Color(0xaabcbc);
+  const body = loft(
+    [
+      [-0.46, 0, 0.008, 0.035],
+      [-0.34, 0, 0.018, 0.045],
+      [-0.12, 0, 0.055, 0.1],
+      [0.12, 0, 0.08, 0.135],
+      [0.32, 0, 0.068, 0.11],
+      [0.45, -0.005, 0.038, 0.062],
+      [0.5, -0.01, 0.012, 0.018],
+    ],
+    22,
+    12,
+  ).toNonIndexed();
+  const back = new THREE.Color(0.020, 0.032, 0.026);
+  const flank = new THREE.Color(0.34, 0.38, 0.36);
+  const belly = new THREE.Color(0.62, 0.64, 0.60);
+  const fin = new THREE.Color(0.10, 0.11, 0.08);
   const color = new THREE.Color();
+  const colors: number[] = [];
+  const position = body.getAttribute("position");
   for (let k = 0; k < position.count; k++) {
-    color.copy(belly).lerp(back, THREE.MathUtils.smoothstep(position.getY(k), -0.05, 0.1));
-    color.toArray(colors, k * 3);
+    const y = position.getY(k);
+    color.copy(belly).lerp(flank, THREE.MathUtils.smoothstep(y, -0.09, -0.02)).lerp(back, THREE.MathUtils.smoothstep(y, 0.015, 0.075));
+    colors.push(color.r, color.g, color.b);
   }
-  body.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  const flat = body.toNonIndexed();
 
-  // 尾びれと背びれは三角形を足す
-  const fins = [0, 0, -0.45, 0, 0.2, -0.72, 0, -0.2, -0.72, 0, 0.15, 0.12, 0, 0.29, -0.14, 0, 0.14, -0.2];
-  const merged = (name: "position" | "normal" | "color", extra: number[]) =>
-    new THREE.Float32BufferAttribute([...flat.getAttribute(name).array, ...extra], 3);
+  // ひれは薄い板。[y, z] を 3 点ずつ並べる
+  const fins = [
+    [0.02, -0.44], [0.17, -0.7], [0.03, -0.58],
+    [-0.02, -0.44], [-0.03, -0.58], [-0.17, -0.7],
+    [0.03, -0.58], [-0.03, -0.58], [0, -0.44],
+    [0.125, 0.12], [0.215, -0.04], [0.095, -0.12],
+    [-0.09, -0.1], [-0.16, -0.22], [-0.055, -0.24],
+  ].flatMap(([y, z]) => [0, y, z]);
+  // 胸びれは左右に開く
+  for (const side of [1, -1]) fins.push(side * 0.07, -0.04, 0.26, side * 0.15, -0.1, 0.1, side * 0.07, -0.08, 0.18);
+  for (let k = 0; k < fins.length; k += 3) colors.push(fin.r, fin.g, fin.b);
+
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", merged("position", fins));
-  geometry.setAttribute("normal", merged("normal", Array.from({ length: 6 }, () => [1, 0, 0]).flat()));
-  geometry.setAttribute("color", merged("color", Array.from({ length: 6 }, () => [back.r, back.g, back.b]).flat()));
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute([...position.array, ...fins], 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute([...body.getAttribute("normal").array, ...fins.map((_, i) => (i % 3 === 0 ? 0.6 : i % 3 === 1 ? 0.8 : 0))], 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   return geometry;
 }
 
@@ -31,9 +53,8 @@ function fishMaterial(): THREE.Material {
   const material = new THREE.MeshPhongMaterial({
     vertexColors: true,
     side: THREE.DoubleSide,
-    specular: 0x466873,
-    shininess: 40,
-    emissive: 0x10242a,
+    specular: 0x5a6f6c,
+    shininess: 55,
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.time = time;
@@ -44,20 +65,20 @@ function fishMaterial(): THREE.Material {
         "#include <begin_vertex>",
         `#include <begin_vertex>
         float school = instanceMatrix[3].x + instanceMatrix[3].y;
-        transformed.x += sin(time * 11.0 + position.z * 5.0 + school * 3.0) * 0.13 * (0.5 - position.z);`,
+        transformed.x += sin(time * 11.0 + position.z * 5.0 + school * 3.0) * 0.13 * (0.5 - position.z) * 0.8;`,
       );
   };
   return material;
 }
 
 export function createCaughtFish(): THREE.Mesh {
-  const material = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, specular: 0xffffff, shininess: 80 });
-  const fish = new THREE.Mesh(fishGeometry().scale(0.45, 0.45, 0.45), material);
+  const material = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, specular: 0x999999, shininess: 80 });
+  const fish = new THREE.Mesh(fishGeometry().scale(0.42, 0.42, 0.42), material);
   fish.rotation.y = Math.PI / 2;
   return fish;
 }
 
-const PER_SCHOOL = 170;
+const PER_SCHOOL = 260;
 
 /** 渦を巻いて泳ぐ魚の群れ。鳥が近づくと散る。 */
 export function createSchools(centers: THREE.Vector3[]) {
@@ -79,7 +100,7 @@ export function createSchools(centers: THREE.Vector3[]) {
         for (let n = 0; n < PER_SCHOOL; n++) {
           const i = school * PER_SCHOOL + n;
           const angle = random(i, 1) * Math.PI * 2 + direction * seconds * (0.55 + 0.25 * random(i, 2));
-          const radius = 2.5 + 4.5 * random(i, 3);
+          const radius = 2.5 + 6.5 * random(i, 3);
           dummy.position.set(
             center.x + Math.cos(angle) * radius,
             center.y + (random(i, 4) - 0.5) * 4 + Math.sin(seconds * 1.3 + i) * 0.25,
@@ -90,7 +111,7 @@ export function createSchools(centers: THREE.Vector3[]) {
           away.copy(dummy.position).sub(bird);
           const scare = Math.max(0, 1 - away.length() / 7);
           dummy.position.addScaledVector(away.normalize(), scare * scare * 6);
-          dummy.scale.setScalar(0.55 + 0.45 * random(i, 5));
+          dummy.scale.setScalar(0.4 + 0.5 * random(i, 5) ** 2);
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
         }

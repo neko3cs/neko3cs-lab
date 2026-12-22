@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { noiseGlsl } from "./atmosphere.ts";
 import { type Director, DIVE } from "./director.ts";
 import { WATER_LEVEL } from "./terrain.ts";
 
@@ -16,7 +17,8 @@ interface Particle {
 }
 
 /** 放物運動する粒子。時刻だけで位置が決まるので、一時停止や巻き戻しに追従する。 */
-function particles(list: Particle[], gravity: number, air: boolean, clock: { value: number }) {
+function particles(list: Particle[], gravity: number, look: "drop" | "mist" | "bubble", clock: { value: number }) {
+  const air = look !== "bubble";
   const geometry = new THREE.BufferGeometry();
   const attribute = (name: string, size: number, values: (p: Particle) => number[]) =>
     geometry.setAttribute(name, new THREE.Float32BufferAttribute(list.flatMap(values), size));
@@ -34,6 +36,8 @@ function particles(list: Particle[], gravity: number, air: boolean, clock: { val
       uniform float clock;
       uniform float gravity;
       varying float vAlpha;
+      varying vec2 vAlong;
+      varying float vStretch;
       void main() {
         float age = clock - timing.x;
         vec3 p = position + velocity * age;
@@ -41,22 +45,34 @@ function particles(list: Particle[], gravity: number, air: boolean, clock: { val
         ${air ? "" : "p.x += sin(age * 5.0 + timing.x * 40.0) * 0.15;"}
         float alive = step(0.0, age) * step(age, timing.y);
         alive *= ${air ? `step(${WATER_LEVEL.toFixed(1)} - 0.2, p.y)` : `step(p.y, ${WATER_LEVEL.toFixed(1)} - 0.1)`};
-        vAlpha = alive * (1.0 - smoothstep(0.6, 1.0, age / timing.y));
         vec4 view = viewMatrix * vec4(p, 1.0);
+        // カメラのすぐ前の粒は、ぼやけた大きな玉になるので消す
+        vAlpha = alive * (1.0 - smoothstep(0.6, 1.0, age / timing.y)) * smoothstep(2.0, 9.0, -view.z);
         gl_Position = projectionMatrix * view;
-        gl_PointSize = alive * min(timing.z * 600.0 / -view.z, 22.0);
+        // 露光のあいだに動いたぶんだけ、進む向きに伸ばす
+        vec3 motion = mat3(viewMatrix) * (velocity + vec3(0.0, gravity * age, 0.0));
+        float streak = ${look === "drop" ? "length(motion.xy) * 0.016" : "0.0"};
+        vAlong = streak > 0.0 ? normalize(motion.xy) : vec2(1.0, 0.0);
+        float size = timing.z${look === "mist" ? " * (1.0 + 1.6 * age)" : ""};
+        vStretch = (size + streak) / size;
+        gl_PointSize = alive * min((size + streak) * 900.0 / -view.z, ${look === "mist" ? "420.0" : "110.0"});
       }
     `,
     fragmentShader: /* glsl */ `
       varying float vAlpha;
+      varying vec2 vAlong;
+      varying float vStretch;
       void main() {
-        float r = length(gl_PointCoord * 2.0 - 1.0);
-        ${air
-          ? "float shape = smoothstep(1.0, 0.2, r) * 0.75;"
-          : "float shape = smoothstep(1.0, 0.85, r) * (0.2 + 0.7 * smoothstep(0.5, 0.95, r)) + smoothstep(0.3, 0.0, length(gl_PointCoord - 0.35));"}
+        vec2 q = (gl_PointCoord * 2.0 - 1.0) * vec2(1.0, -1.0);
+        q = vec2(dot(q, vAlong), dot(q, vec2(-vAlong.y, vAlong.x)) * vStretch);
+        float r = length(q);
+        ${look === "drop"
+          ? "float shape = smoothstep(1.0, 0.1, r) * 0.5;"
+          : look === "mist"
+          ? "float shape = pow(max(1.0 - r, 0.0), 1.5) * 0.035;"
+          : "float shape = smoothstep(1.0, 0.85, r) * (0.06 + 0.55 * smoothstep(0.55, 0.95, r)) + 0.8 * smoothstep(0.16, 0.0, length(gl_PointCoord - 0.34));"}
         if (vAlpha * shape < 0.01) discard;
-        gl_FragColor = vec4(vec3(0.92, 0.97, 1.0), vAlpha * shape);
-        #include <colorspace_fragment>
+        gl_FragColor = vec4(${air ? "vec3(0.95, 0.95, 0.93)" : "vec3(0.35, 0.72, 0.70)"}, vAlpha * shape);
       }
     `,
   });
@@ -83,19 +99,19 @@ function ripples(at: THREE.Vector3, birth: number, clock: { value: number }) {
       uniform float clock;
       uniform float birth;
       varying vec2 vPlane;
+      ${noiseGlsl}
       void main() {
         float age = clock - birth;
         if (age < 0.0 || age > 6.0) discard;
         float r = length(vPlane);
-        float rings = 0.0;
-        for (int i = 0; i < 4; i++) {
-          float radius = max(age - float(i) * 0.35, 0.0) * 5.0;
-          rings += smoothstep(0.7, 0.0, abs(r - radius)) * step(0.01, radius) * (1.0 - float(i) * 0.2);
-        }
-        float foam = smoothstep(2.4, 0.0, r) * (0.2 + 0.25 * step(0.5, fract(sin(dot(floor(vPlane * 4.0), vec2(12.9, 78.2))) * 43758.5))) * (1.0 - smoothstep(0.2, 2.5, age));
-        float alpha = (rings * 0.5 * (1.0 - age / 6.0) + foam);
-        gl_FragColor = vec4(0.93, 0.97, 1.0, clamp(alpha, 0.0, 0.85));
-        #include <colorspace_fragment>
+        // 波は細かいほど先に消え、広がるほど低くなる
+        float front = age * 4.2;
+        float rings = sin((r - front) * 3.2) * smoothstep(front + 0.3, front - 0.4, r) * smoothstep(front - 9.0, front - 1.0, r);
+        float broken = valueNoise(vPlane * 2.1 + 4.0) * 0.4 + valueNoise(vPlane * 6.3) * 0.32 + valueNoise(vPlane * 17.0) * 0.28;
+        float reach = 1.4 + 2.6 * sqrt(age);
+        float foam = smoothstep(reach, reach * 0.35, r) * smoothstep(0.30 + age * 0.13, 0.62 + age * 0.10, broken) * (1.0 - smoothstep(1.0, 5.0, age));
+        float alpha = max(rings, 0.0) * 0.16 * (1.0 - age / 6.0) + foam * 0.6;
+        gl_FragColor = vec4(0.70, 0.74, 0.74, clamp(alpha, 0.0, 0.8));
       }
     `,
   });
@@ -110,10 +126,10 @@ export function createSplashes(director: Director) {
   const group = new THREE.Group();
   const bubbles: Particle[] = [];
 
-  for (const [event, strength] of [[DIVE.enter, 1], [DIVE.exit, 0.85]] as const) {
+  for (const [event, strength] of [[DIVE.enter, 1], [DIVE.exit, 0.68]] as const) {
     const birth = director.start + event;
     const at = director.birdPosition(birth, new THREE.Vector3()).setY(WATER_LEVEL);
-    const drops: Particle[] = Array.from({ length: Math.round(2200 * strength ** 4) }, (_, i) => {
+    const drops: Particle[] = Array.from({ length: Math.round(9000 * strength ** 3) }, (_, i) => {
       const angle = random(i, 1) * Math.PI * 2;
       const column = i % 4 === 0;
       const out = column ? random(i, 2) * 1.5 : 2 + random(i, 2) * 7;
@@ -121,11 +137,23 @@ export function createSplashes(director: Director) {
         origin: at.clone().add(new THREE.Vector3(Math.cos(angle) * 0.8, 0, Math.sin(angle) * 0.8)),
         velocity: new THREE.Vector3(Math.cos(angle) * out, (column ? 8 + 11 * random(i, 3) : 4 + 8 * random(i, 3)) * strength, Math.sin(angle) * out),
         birth: birth + random(i, 4) * 0.25,
-        life: 1.2 + 1.6 * random(i, 17),
-        size: i % 17 === 0 ? 0.42 : 0.03 + 0.15 * random(i, 5) ** 2,
+        life: strength * (0.8 + 1.5 * random(i, 17)),
+        size: 0.012 + 0.075 * random(i, 5) ** 4,
       };
     });
-    group.add(particles(drops, -14, true, clock), ripples(at, birth, clock));
+    // 細かな飛沫が霧のように漂う
+    const mist: Particle[] = Array.from({ length: 170 }, (_, i) => {
+      const angle = random(i, 21) * Math.PI * 2;
+      const out = 0.5 + 3.5 * random(i, 22);
+      return {
+        origin: at.clone().add(new THREE.Vector3(Math.cos(angle) * 0.7, 0.2, Math.sin(angle) * 0.7)),
+        velocity: new THREE.Vector3(Math.cos(angle) * out, (1.5 + 6 * random(i, 23)) * strength, Math.sin(angle) * out),
+        birth: birth + random(i, 24) * 0.2,
+        life: 0.9 + 1.1 * random(i, 25),
+        size: 0.7 + 1.1 * random(i, 26),
+      };
+    });
+    group.add(particles(drops, -9.8, "drop", clock), particles(mist, -5, "mist", clock), ripples(at, birth, clock));
   }
 
   // 水中で鳥が引く泡
@@ -140,10 +168,10 @@ export function createSplashes(director: Director) {
       velocity: new THREE.Vector3(0, 0.6 + 2.2 * random(i, 10), 0),
       birth,
       life: 5,
-      size: 0.03 + 0.2 * random(i, 11) ** 2,
+      size: 0.015 + 0.13 * random(i, 11) ** 3,
     });
   }
-  group.add(particles(bubbles, 0.4, false, clock));
+  group.add(particles(bubbles, 0.4, "bubble", clock));
 
   // 水中を漂う細かな浮遊物
   const motes: Particle[] = Array.from({ length: 2500 }, (_, i) => {
@@ -157,7 +185,7 @@ export function createSplashes(director: Director) {
       size: 0.02 + 0.03 * random(i, 16),
     };
   });
-  group.add(particles(motes, 0, false, clock));
+  group.add(particles(motes, 0, "bubble", clock));
 
   return {
     object: group,

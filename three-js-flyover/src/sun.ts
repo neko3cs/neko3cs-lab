@@ -6,7 +6,7 @@ const MAP_SIZE = 4096;
 
 /** 太陽光。影の解像度を保つため、影を計算する範囲をカメラの前方に追従させる。 */
 export function createSun() {
-  const light = new THREE.DirectionalLight(0xffd39a, 4.6);
+  const light = new THREE.DirectionalLight(0xffd9a8, 7.5);
   light.castShadow = true;
   light.shadow.mapSize.set(MAP_SIZE, MAP_SIZE);
   Object.assign(light.shadow.camera, { left: -EXTENT, right: EXTENT, top: EXTENT, bottom: -EXTENT, near: 100, far: 3600 });

@@ -21,15 +21,19 @@ Space キーで一時停止と再開、下の再生バーで場面の移動が�
 | ファイル | 内容 |
 | --- | --- |
 | `src/noise.ts` | 地形や配置に使うノイズ関数 |
-| `src/terrain.ts` | 地形と川床の生成、日なた・日陰の事前計算 |
-| `src/atmosphere.ts` | 空と流れる雲、低い場所ほど濃くなる霧 |
-| `src/water.ts` | 周囲の映り込みと波のある水面 |
+| `src/bake.ts` | シェーダーで描いた絵をテクスチャにする処理 |
+| `src/surfaces.ts` | 岩・土・砂利・さざ波の質感 |
+| `src/terrain.ts` | 地形と川床の生成、地面の質感、日なた・日陰の事前計算 |
+| `src/atmosphere.ts` | 厚みのある雲と空、遠くほど青く霞む空気、谷の霧 |
+| `src/water.ts` | 映り込みと波のある水面、浅瀬で透ける川底 |
 | `src/foliage.ts` | 葉のテクスチャと木の形状の生成 |
-| `src/forest.ts` | `InstancedMesh` による配置、距離に応じた切り替え |
+| `src/forest.ts` | `InstancedMesh` による配置、距離に応じた切り替え(遠景は木を写した板) |
+| `src/stones.ts` | 川岸と川底の石 |
 | `src/sun.ts` | 太陽光と影 |
-| `src/post.ts` | bloom と色調整 |
+| `src/post.ts` | bloom、色調整、レンズとフィルムの質感 |
 | `src/temple.ts` | 本堂・三重塔・門の形状生成 |
 | `src/bird.ts` | カメラの前を飛ぶ白鷺と羽ばたき |
+| `src/loft.ts` | 断面をつないで鳥や魚の胴体を作る処理 |
 | `src/feathers.ts` | 羽根のテクスチャと、翼・尾の形状 |
 | `src/director.ts` | カメラと鳥の動き、飛び込みの演出 |
 | `src/underwater.ts` | 水中から見た水面、光の筋、川底 |

@@ -21,17 +21,26 @@ const grade = {
     uniform float time;
     uniform float fade;
     varying vec2 vUv;
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+    }
     void main() {
       // 水中では画面をゆらす
-      vec2 wobble = vec2(sin(vUv.y * 23.0 + time * 2.1), cos(vUv.x * 19.0 + time * 1.7)) * 0.0028 * submerged;
-      vec3 color = texture2D(tDiffuse, vUv + wobble).rgb;
-      float luma = dot(color, vec3(0.299, 0.587, 0.114));
-      color = mix(vec3(luma), color, 0.94);
-      color = mix(color, color * color * (3.0 - 2.0 * color), 0.28);
-      // 影は青く、明部は暖かくする
-      color *= mix(vec3(0.94, 0.99, 1.07), vec3(1.05, 1.0, 0.93), smoothstep(0.15, 0.75, luma));
+      vec2 wobble = vec2(sin(vUv.y * 23.0 + time * 2.1), cos(vUv.x * 19.0 + time * 1.7)) * 0.0018 * submerged;
       vec2 fromCenter = vUv - 0.5;
-      color *= 1.0 - 0.45 * dot(fromCenter, fromCenter);
+      // レンズの色収差。画面の端ほど赤と青がずれる
+      vec2 fringe = fromCenter * dot(fromCenter, fromCenter) * 0.0035;
+      vec2 at = vUv + wobble;
+      vec3 color = vec3(texture2D(tDiffuse, at + fringe).r, texture2D(tDiffuse, at).g, texture2D(tDiffuse, at - fringe).b);
+      float luma = dot(color, vec3(0.299, 0.587, 0.114));
+      color = mix(vec3(luma), color, 1.18);
+      color = mix(color, color * color * (3.0 - 2.0 * color), 0.55);
+      // 影は青く、明部は暖かくする
+      color *= mix(vec3(0.97, 1.0, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.15, 0.75, luma));
+      color *= 1.0 - 0.5 * dot(fromCenter, fromCenter);
+      // 撮像素子のざらつき。暗い所ほど目立つ
+      float grain = hash(gl_FragCoord.xy + fract(time) * 97.0) - 0.5;
+      color += grain * mix(0.035, 0.012, luma);
       gl_FragColor = vec4(color * fade, 1.0);
     }
   `,
@@ -41,7 +50,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.5, 0.9));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.16, 0.6, 1.6));
   composer.addPass(new OutputPass());
   const grading = new ShaderPass(grade);
   composer.addPass(grading);

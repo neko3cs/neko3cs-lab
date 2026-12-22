@@ -158,6 +158,10 @@ export function createDirector(terrain: Terrain) {
       );
       gaze.lerp(toTarget.copy(bird.position).sub(camera.position).normalize(), 0.93 * follow).normalize();
       camera.lookAt(next.copy(camera.position).add(gaze));
+      // 空撮の機体のわずかな揺れ
+      camera.rotateX(0.0035 * (Math.sin(t * 2.3) + 0.6 * Math.sin(t * 5.1 + 1)));
+      camera.rotateY(0.003 * (Math.sin(t * 1.9 + 2) + 0.6 * Math.sin(t * 4.3)));
+      camera.rotateZ(0.012 * Math.sin(t * 0.9) + 0.003 * Math.sin(t * 3.7));
 
       bird.tuck = smoothstep(1.6, 3.2, d) * smoothstep(6, 4.6, d) + 0.55 * smoothstep(4.6, 6, d) * smoothstep(16, 14.6, d);
       const cruising = 0.25 + 0.75 * smoothstep(-0.5, 0.3, Math.sin(t * 0.7));

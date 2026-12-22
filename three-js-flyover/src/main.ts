@@ -7,9 +7,11 @@ import { smoothstep } from "./noise.ts";
 import { createForest } from "./forest.ts";
 import { createPost } from "./post.ts";
 import { createSplashes } from "./splash.ts";
+import { createShoreStones, stoneMaterial } from "./stones.ts";
 import { createSun } from "./sun.ts";
+import { createSurfaces } from "./surfaces.ts";
 import { createTemple } from "./temple.ts";
-import { createTerrain, WATER_LEVEL, WORLD_SIZE } from "./terrain.ts";
+import { createTerrain, WATER_LEVEL } from "./terrain.ts";
 import { createUnderwater, UNDERWATER_COLOR } from "./underwater.ts";
 import { createWater } from "./water.ts";
 
@@ -17,7 +19,8 @@ installHeightFog();
 
 const renderer = new THREE.WebGLRenderer();
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.55;
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
@@ -27,15 +30,16 @@ scene.fog = new THREE.Fog(0xffffff); // 霧を有効にするためだけの指�
 const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 30000);
 
 const sun = createSun();
-scene.add(...sun.objects, new THREE.HemisphereLight(0x9fc0f0, 0x2c3420, 1.7));
+scene.add(...sun.objects, new THREE.HemisphereLight(0x8fb0e0, 0x3a3a26, 1.9));
 
-const terrain = createTerrain();
-const forest = createForest(terrain);
-const sky = createSky();
+const surfaces = createSurfaces(renderer);
+const terrain = createTerrain(surfaces);
+const forest = createForest(renderer, terrain);
+const sky = createSky(renderer);
+const stones = stoneMaterial(surfaces, terrain);
 
-const water = createWater(WORLD_SIZE);
-water.position.y = WATER_LEVEL;
-scene.add(sky, terrain.mesh, water, forest.group);
+const water = createWater(surfaces, terrain);
+scene.add(sky, terrain.mesh, water, forest.group, createShoreStones(terrain, stones));
 const hint = document.querySelector("#hint")!;
 const director = createDirector(terrain);
 const bird = createBird();
@@ -43,7 +47,7 @@ const splashes = createSplashes(director);
 // 水中の見せ場は、鳥が通る場所に沿って用意する
 const divePoints = [6.8, DIVE.catch, 12].map((after) => director.birdPosition(director.start + after, new THREE.Vector3()));
 const schools = createSchools(divePoints);
-const underwater = createUnderwater(terrain, divePoints, WORLD_SIZE);
+const underwater = createUnderwater(terrain, divePoints, stones);
 underwater.add(schools.object);
 scene.add(createTemple(), bird.object, splashes.object, underwater);
 const post = createPost(renderer, scene, camera);
@@ -51,7 +55,7 @@ const post = createPost(renderer, scene, camera);
 // 水面の反射はぼやけるので、反射を描くあいだは木を簡略化する
 const renderReflection = water.onBeforeRender;
 water.onBeforeRender = (...args) => {
-  forest.simplify(camera);
+  forest.simplify();
   renderReflection.apply(water, args);
   forest.update(camera);
 };

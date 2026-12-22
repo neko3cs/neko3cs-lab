@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { noiseGlsl, sunDirection, time } from "./atmosphere.ts";
 import { clamp01, fbm, ridged, smoothstep } from "./noise.ts";
+import { surfaceGlsl, type Surfaces } from "./surfaces.ts";
 
 export const WORLD_SIZE = 6000;
-const SEGMENTS = 640;
+const SEGMENTS = 900;
 const STEP = WORLD_SIZE / SEGMENTS;
 export const WATER_LEVEL = 6;
 
@@ -44,54 +45,127 @@ function rawHeight(x: number, z: number): number {
   const wall = smoothstep(40, 650, fromValley);
   const mountains = ridged(x / 900 + 11.3, z / 900 + 4.7, 6);
   const detail = fbm(x / 160, z / 160, 4);
-  const ground = 8 + detail * 40 + wall * (mountains * 520 - 40);
   // 谷の中を蛇行する川床を掘る。飛び込む場所は広く深い淵にする
   const angle = Math.atan2(z, x);
   const pool = smoothstep(0.17, 0.08, Math.abs(angle - POOL_ANGLE));
   const fromRiver = Math.abs(Math.hypot(x, z) - valleyRadius(angle) + meander(x, z));
-  const river = smoothstep(75 + 30 * pool, 18 + 30 * pool, fromRiver);
+  // 川の両側はなだらかな川原にし、離れるほど山の斜面へ移る
+  const bankWidth = 45 + 150 * fbm(x / 240 + 40, z / 240, 3);
+  const slope = smoothstep(55, 55 + bankWidth, fromRiver);
+  const flood = WATER_LEVEL + 0.8 + detail * 6;
+  const ground = flood + (8 + detail * 40 + wall * (mountains * 520 - 40) - flood) * slope;
+  const width = (fbm(x / 80 + 9, z / 80, 3) - 0.45) * 26 + 30 * pool;
+  const river = smoothstep(66 + width, 16 + width, fromRiver);
   const carved = ground + (-4 - 16 * pool - ground) * river;
   // 寺の敷地は平らにならす
   const terrace = smoothstep(TEMPLE.radius + 55, TEMPLE.radius, Math.hypot(x - TEMPLE.x, z - TEMPLE.z));
   return carved + (TEMPLE.height - carved) * terrace;
 }
 
-/** 頂点色に、画素単位の色むらと凹凸を重ねる。 */
-function groundMaterial(): THREE.Material {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+/** 地形による日なたと日陰を、太陽光にかける。木や石など、影の描画範囲の外でも陰る。 */
+export function shadeByTerrain(shader: THREE.WebGLProgramParametersWithUniforms, sunMap: THREE.Texture): void {
+  shader.uniforms.sunMap = { value: sunMap };
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nuniform sampler2D sunMap;")
+    .replace(
+      "#include <lights_fragment_begin>",
+      THREE.ShaderChunk.lights_fragment_begin.replace(
+        "getDirectionalLightInfo( directionalLight, directLight );",
+        `getDirectionalLightInfo( directionalLight, directLight );
+        directLight.color *= texture2D(sunMap, vFogWorld.xz / ${WORLD_SIZE.toFixed(1)} + 0.5).r;`,
+      ),
+    );
+}
+
+const groundGlsl = /* glsl */ `
+  varying vec3 vGround;
+  varying vec3 vGroundNormal;
+  varying vec3 vMask;
+  uniform float time;
+  uniform sampler2D rockMap;
+  uniform sampler2D soilMap;
+  uniform sampler2D gravelMap;
+  vec3 groundBend;
+  ${noiseGlsl}
+  ${surfaceGlsl}
+
+  /** 水面のゆらぎが川底に集める光。 */
+  float caustic(vec2 p) {
+    p += vec2(valueNoise(p * 0.5 + time * 0.3), valueNoise(p * 0.5 - time * 0.27 + 9.0)) * 1.7;
+    float a = valueNoise(p * 0.9 + time * vec2(0.5, 0.35));
+    float b = valueNoise(p * 1.13 - time * vec2(0.4, 0.55) + 7.0);
+    return pow(1.0 - abs(a - b), 14.0);
+  }
+
+  vec3 groundColor() {
+    vec3 p = vGround;
+    vec3 n = normalize(vGroundNormal);
+    vec4 soil = detail(soilMap, p.xz, 6.0);
+    // 石は大きさが決まっているので、重ねる縮尺を近づける
+    vec4 pebble = texture2D(gravelMap, p.xz / 3.1);
+    vec4 cobble = texture2D(gravelMap, mat2(0.8, 0.6, -0.6, 0.8) * p.xz / 11.0);
+    vec4 gravel = mix(pebble, cobble, smoothstep(0.42, 0.6, texture2D(soilMap, p.xz / 60.0).a));
+    gravel.xy = gravel.xy * 2.0 - 1.0;
+    gravel.w = texture2D(soilMap, p.xz / 37.0).a;
+    vec4 rock = rockDetail(rockMap, p, n, 17.0);
+    float patches = valueNoise(p.xz / 23.0) * 0.6 + valueNoise(p.xz / 7.0) * 0.4;
+
+    float meadow = smoothstep(0.35, 0.65, vMask.x + (soil.z - 0.5) * 0.7);
+    vec3 floorColor = mix(vec3(0.020, 0.016, 0.009), vec3(0.062, 0.056, 0.028), soil.z);
+    vec3 grass = mix(vec3(0.018, 0.028, 0.007), vec3(0.120, 0.135, 0.042), soil.z * soil.z * 1.3) * mix(vec3(1.0), vec3(1.35, 1.05, 0.8), patches);
+    vec3 color = mix(floorColor, grass, 0.35 + 0.65 * meadow);
+    groundBend = vec3(soil.x, 0.0, soil.y) * 0.8;
+
+    // 川原。高さで混ぜ、石のすきまに土が残るようにする
+    float shore = smoothstep(${(WATER_LEVEL + 4.2).toFixed(1)}, ${(WATER_LEVEL + 1.6).toFixed(1)}, p.y + (patches - 0.5) * 3.0);
+    float pebbles = max(vMask.y, shore);
+    pebbles = smoothstep(0.3, 0.6, pebbles + (gravel.z - 0.5) * 0.5);
+    vec3 stones = mix(vec3(0.100, 0.092, 0.078), vec3(0.265, 0.248, 0.214), gravel.z) * (0.65 + 0.7 * gravel.w);
+    color = mix(color, stones, pebbles);
+    groundBend = mix(groundBend, vec3(gravel.x, 0.0, gravel.y) * 0.6, pebbles);
+
+    // 急斜面は岩。水平な地層と、上を向いた面の苔を重ねる
+    float cliff = smoothstep(0.77, 0.64, n.y + (rock.w - 0.55) * 0.35 + (patches - 0.5) * 0.12)
+      * smoothstep(4.0, 11.0, abs(p.y - ${WATER_LEVEL.toFixed(1)}) + patches * 3.0);
+    float strata = valueNoise(vec2(p.y / 3.1 + valueNoise(p.xz / 37.0) * 5.0, (p.x + p.z) / 120.0));
+    vec3 stone = mix(vec3(0.030, 0.028, 0.026), vec3(0.270, 0.245, 0.215), rock.w * rock.w * 1.25) * (0.7 + 0.5 * strata);
+    float moss = smoothstep(0.62, 0.95, n.y + rock.y * 0.5 + (patches - 0.5) * 0.4);
+    stone = mix(stone, vec3(0.055, 0.070, 0.022) * (0.4 + rock.w), moss * 0.75);
+    color = mix(color, stone, cliff);
+    groundBend = mix(groundBend, rock.xyz * 1.25, cliff);
+
+    // 水ぎわは濡れて暗い
+    color *= mix(0.42, 1.0, smoothstep(${WATER_LEVEL.toFixed(1)} + 0.1, ${WATER_LEVEL.toFixed(1)} + 1.1, p.y + (patches - 0.5) * 0.8));
+    // 木に覆われた場所は空の光も届きにくい
+    return color * (1.0 - 0.45 * vMask.z);
+  }
+`;
+
+function groundMaterial(surfaces: Surfaces, sunMap: THREE.Texture): THREE.Material {
+  const material = new THREE.MeshLambertMaterial();
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.time = time;
+    Object.assign(shader.uniforms, {
+      time,
+      rockMap: { value: surfaces.rock },
+      soilMap: { value: surfaces.soil },
+      gravelMap: { value: surfaces.gravel },
+    });
+    shadeByTerrain(shader, sunMap);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vGround;\nvarying float vSteep;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = position;\nvSteep = 1.0 - normal.y;");
+      .replace("#include <common>", "#include <common>\nattribute vec3 mask;\nvarying vec3 vMask;\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = position;\nvGroundNormal = normal;\nvMask = mask;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>
-        varying vec3 vGround;
-        varying float vSteep;
-        uniform float time;
-        ${noiseGlsl}
-        float caustic(vec2 p) {
-          float a = valueNoise(p * 0.32 + time * vec2(0.45, 0.3));
-          float b = valueNoise(p * 0.41 - time * vec2(0.35, 0.5) + 7.0);
-          return pow(1.0 - abs(a - b), 9.0);
-        }
-        float grain(vec2 p) {
-          return valueNoise(p / 31.0) * 0.5 + valueNoise(p / 9.0) * 0.32 + valueNoise(p / 2.3) * 0.18;
-        }
-        // 急斜面には横向きの地層、緩い場所には草むらのむらを出す
-        float surface(vec3 p) {
-          float strata = valueNoise(vec2(p.y / 6.0 + valueNoise(p.xz / 40.0) * 3.0, (p.x + p.z) / 90.0));
-          return mix(grain(p.xz), strata * 0.3 + grain(p.xz + p.y) * 0.7, smoothstep(0.2, 0.45, vSteep));
-        }`)
-      .replace("#include <color_fragment>", `#include <color_fragment>
-        diffuseColor.rgb *= 0.45 + 1.1 * surface(vGround);`)
-      .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
-        float bumpBase = surface(vGround);
-        vec2 bump = vec2(surface(vGround + vec3(2.0, 0.0, 0.0)) - bumpBase, surface(vGround + vec3(0.0, 0.0, 2.0)) - bumpBase);
-        normal = normalize(normal - (viewMatrix * vec4(bump.x, 0.0, bump.y, 0.0)).xyz * 2.2);`)
+      .replace("#include <common>", `#include <common>\n${groundGlsl}`)
+      .replace("#include <color_fragment>", "diffuseColor.rgb = groundColor();")
+      .replace(
+        "#include <normal_fragment_begin>",
+        "vec3 normal = normalize((viewMatrix * vec4(normalize(vGroundNormal) + groundBend, 0.0)).xyz);",
+      )
       .replace("#include <opaque_fragment>", `
-        float submerged = smoothstep(0.0, -2.0, vGround.y - ${WATER_LEVEL.toFixed(1)});
-        outgoingLight += submerged * vec3(0.10, 0.22, 0.22) * (0.25 + 1.8 * caustic(vGround.xz));
+        float depth = ${WATER_LEVEL.toFixed(1)} - vGround.y;
+        // 浅いほど輪郭がはっきりした網目になる
+        float net = mix(caustic(vGround.xz), 0.12, smoothstep(2.0, 22.0, depth) * 0.6);
+        outgoingLight += diffuseColor.rgb * smoothstep(0.0, 1.0, depth) * vec3(1.6, 2.0, 1.8) * (0.3 + 3.0 * net);
         #include <opaque_fragment>`);
   };
   return material;
@@ -99,12 +173,20 @@ function groundMaterial(): THREE.Material {
 
 export interface Terrain {
   mesh: THREE.Mesh;
-  heightAt(x: number, z: number): number;
+  heightMap: THREE.Texture;
   /** 0 (影) 〜 1 (日なた) */
-  sunAt(x: number, z: number): number;
+  sunMap: THREE.Texture;
+  heightAt(x: number, z: number): number;
 }
 
-export function createTerrain(): Terrain {
+function gridTexture(data: Uint8Array | Uint16Array, side: number, type: THREE.TextureDataType): THREE.Texture {
+  const texture = new THREE.DataTexture(data, side, side, THREE.RedFormat, type);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createTerrain(surfaces: Surfaces): Terrain {
   const side = SEGMENTS + 1;
   const heights = new Float32Array(side * side);
   for (let j = 0; j < side; j++) {
@@ -140,9 +222,13 @@ export function createTerrain(): Terrain {
         const ground = heightAt(x + (d * sunDirection.x) / flat, z + (d * sunDirection.z) / flat);
         lit = Math.min(lit, clamp01(1 + (rayY - ground) / (d * 0.08)));
       }
-      sun[j * side + i] = lit;
+      // 流れる雲が落とす影のむら
+      const cloud = smoothstep(0.24, 0.35, fbm(x / 620 + 14, z / 620 + 3, 4));
+      sun[j * side + i] = lit * (0.22 + 0.78 * cloud) * 255;
     }
   }
+  const sunMap = gridTexture(new Uint8Array(sun), side, THREE.UnsignedByteType);
+  const heightMap = gridTexture(Uint16Array.from(heights, (h) => THREE.DataUtils.toHalfFloat(h)), side, THREE.HalfFloatType);
 
   const geometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, SEGMENTS, SEGMENTS);
   geometry.rotateX(-Math.PI / 2);
@@ -152,29 +238,20 @@ export function createTerrain(): Terrain {
   }
   geometry.computeVertexNormals();
 
-  const normal = geometry.getAttribute("normal");
-  const colors = new Float32Array(position.count * 3);
-  const forest = new THREE.Color(0x17260f);
-  const meadow = new THREE.Color(0x535c2a);
-  const rock = new THREE.Color(0x5f5a50);
-  const shore = new THREE.Color(0x8a7f62);
-  const gravel = new THREE.Color(0x968b72);
-  const color = new THREE.Color();
+  // x: 草地, y: 砂利, z: 木に覆われる度合い
+  const mask = new Float32Array(position.count * 3);
   for (let k = 0; k < position.count; k++) {
     const x = position.getX(k);
     const z = position.getZ(k);
-    color
-      .copy(forest)
-      .lerp(meadow, smoothstep(45, 20, heights[k]) * fbm(x / 60, z / 60, 3))
-      .lerp(shore, smoothstep(WATER_LEVEL + 7, WATER_LEVEL + 1, heights[k]))
-      .lerp(rock, smoothstep(0.66, 0.48, normal.getY(k) + (fbm(x / 25, z / 25, 3) - 0.5) * 0.2))
-      .lerp(gravel, smoothstep(TEMPLE.radius + 2, TEMPLE.radius - 10, Math.hypot(x - TEMPLE.x, z - TEMPLE.z)))
-      .multiplyScalar(0.65 + 0.35 * sun[k]);
-    color.toArray(colors, k * 3);
+    const clearing = smoothstep(0.42, 0.34, fbm(x / 130, z / 130, 3)) * smoothstep(38, 30, heights[k]);
+    const yard = smoothstep(TEMPLE.radius + 2, TEMPLE.radius - 10, Math.hypot(x - TEMPLE.x, z - TEMPLE.z));
+    mask[k * 3] = Math.max(clearing, smoothstep(WATER_LEVEL + 7, WATER_LEVEL + 3, heights[k]));
+    mask[k * 3 + 1] = yard;
+    mask[k * 3 + 2] = (1 - mask[k * 3]) * (1 - yard);
   }
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute("mask", new THREE.BufferAttribute(mask, 3));
 
-  const mesh = new THREE.Mesh(geometry, groundMaterial());
+  const mesh = new THREE.Mesh(geometry, groundMaterial(surfaces, sunMap));
   mesh.castShadow = mesh.receiveShadow = true;
-  return { mesh, heightAt, sunAt: (x, z) => sample(sun, x, z) };
+  return { mesh, heightAt, heightMap, sunMap };
 }

@@ -1,66 +1,122 @@
 import * as THREE from "three";
+import { noiseGlsl } from "./atmosphere.ts";
 import type { BirdState } from "./director.ts";
 import { createCaughtFish } from "./fish.ts";
 import { featherGeometry, featherMaterial, innerWing, outerWing, tailFan } from "./feathers.ts";
+import { loft, type Section } from "./loft.ts";
 
-function wing(side: number, material: THREE.Material) {
+/** 翼の前縁を覆う、腕の丸み。 */
+function arm(side: number, length: number, from: number, to: number, material: THREE.Material) {
+  const sections: Section[] = [
+    [0, 0, 0.05, 0.03],
+    [length * 0.35, 0.004, 0.062, 0.034],
+    [length * 0.75, 0.002, 0.048, 0.026],
+    [length, 0, 0.022, 0.014],
+  ];
+  const geometry = loft(sections, 24, 14);
+  // 羽根と同じ上向きの法線に寄せ、下から見ても腕だけ黒く浮かないようにする
+  const normal = geometry.getAttribute("normal");
+  for (let k = 0; k < normal.count; k++) normal.setXYZ(k, normal.getX(k) * 0.3, 1, normal.getZ(k) * 0.3);
+  geometry.normalizeNormals();
+  const mesh = new THREE.Mesh(geometry, material);
+  // 断面を並べる z 軸を、翼の外側へ向ける
+  mesh.rotation.y = side * (Math.PI / 2 + Math.atan2(from - to, length));
+  mesh.position.set(0, 0.035, from);
+  return mesh;
+}
+
+function wing(side: number, material: THREE.Material, down: THREE.Material) {
   const shoulder = new THREE.Group();
   shoulder.position.set(side * 0.14, 0.08, 0);
   const elbow = new THREE.Group();
   elbow.position.x = side * 0.85;
-  shoulder.add(new THREE.Mesh(featherGeometry(innerWing, side), material), elbow);
-  elbow.add(new THREE.Mesh(featherGeometry(outerWing, side), material));
+  shoulder.add(new THREE.Mesh(featherGeometry(innerWing, side), material), arm(side, 0.88, 0.44, 0.46, down), elbow);
+  elbow.add(new THREE.Mesh(featherGeometry(outerWing, side), material), arm(side, 0.86, 0.46, 0.12, down));
   return { side, shoulder, elbow };
 }
 
-function ellipsoid(x: number, y: number, z: number, material: THREE.Material) {
-  return new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12).scale(x, y, z), material);
+/** 体を覆う羽毛。根元から先へ重なる小さな羽の筋を、濃淡と凹凸で表す。 */
+function plumage() {
+  const material = new THREE.MeshLambertMaterial({ color: 0xc9cac8, emissive: 0x2c2e31 });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vPlume;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlume = uv;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+        varying vec2 vPlume;
+        ${noiseGlsl}
+        float plume(vec2 p) {
+          vec2 cell = p * vec2(26.0, 46.0);
+          cell.x += 0.5 * mod(floor(cell.y), 2.0);
+          vec2 f = fract(cell) - vec2(0.5, 0.0);
+          float edge = smoothstep(0.0, 0.5, f.y + f.x * f.x * 1.6);
+          return edge * 0.6 + 0.4 * valueNoise(p * vec2(190.0, 50.0));
+        }`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        float down = plume(vPlume);
+        diffuseColor.rgb *= 0.84 + 0.2 * down;`)
+      .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
+        normal = normalize(normal + vec3(dFdx(down), dFdy(down), 0.0) * -0.25);`);
+  };
+  return material;
 }
 
 /** 白鷺。 */
 export function createBird() {
-  const white = new THREE.MeshLambertMaterial({ color: 0xe9ebee, emissive: 0x2a2e35, side: THREE.DoubleSide });
-  const yellow = new THREE.MeshLambertMaterial({ color: 0xc79a30 });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x1b1a18 });
+  const yellow = new THREE.MeshPhongMaterial({ color: 0xb98a26, specular: 0x444030, shininess: 40 });
+  const dark = new THREE.MeshPhongMaterial({ color: 0x14130f, specular: 0x333333, shininess: 30 });
+
+  const down = plumage();
 
   const bird = new THREE.Group();
-  const body = ellipsoid(0.2, 0.18, 0.55, white);
-
-  const neck = new THREE.Mesh(
-    new THREE.TubeGeometry(
-      new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0.02, 0.4),
-        new THREE.Vector3(0, -0.04, 0.65),
-        new THREE.Vector3(0, 0.12, 0.82),
-        new THREE.Vector3(0, 0.18, 1.02),
-      ]),
-      20,
-      0.065,
-      8,
+  // 尾の付け根から胸、折りたたんだ首、頭までをひとつながりにする
+  const body = new THREE.Mesh(
+    loft(
+      [
+        [-0.56, 0.05, 0.02, 0.015],
+        [-0.4, 0.035, 0.09, 0.065],
+        [-0.15, 0.01, 0.165, 0.14],
+        [0.12, -0.01, 0.185, 0.175],
+        [0.36, -0.03, 0.145, 0.155],
+        [0.52, -0.06, 0.085, 0.12],
+        [0.66, -0.03, 0.055, 0.085],
+        [0.78, 0.06, 0.045, 0.058],
+        [0.9, 0.13, 0.043, 0.05],
+        [1.0, 0.165, 0.052, 0.056],
+        [1.09, 0.175, 0.055, 0.058],
+        [1.17, 0.168, 0.036, 0.036],
+        [1.22, 0.163, 0.02, 0.02],
+      ],
+      90,
+      28,
     ),
-    white,
+    down,
   );
-  const head = ellipsoid(0.085, 0.085, 0.13, white);
-  head.position.set(0, 0.19, 1.07);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.34, 8).rotateX(Math.PI / 2), yellow);
-  beak.position.set(0, 0.17, 1.33);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.023, 0.36, 10).rotateX(Math.PI / 2), yellow);
+  beak.position.set(0, 0.16, 1.37);
+  for (const x of [-0.046, 0.046]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), dark);
+    eye.position.set(x, 0.187, 1.12);
+    bird.add(eye);
+  }
 
   const feathers = featherMaterial();
   const tail = new THREE.Mesh(featherGeometry(tailFan), feathers);
 
   for (const x of [-0.06, 0.06]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.85, 6).rotateX(Math.PI / 2), dark);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.85, 8).rotateX(Math.PI / 2), dark);
     leg.position.set(x, -0.1, -0.85);
     bird.add(leg);
   }
 
-  const wings = [wing(1, feathers), wing(-1, feathers)];
-  bird.add(body, neck, head, beak, tail, ...wings.map((w) => w.shoulder));
+  const wings = [wing(1, feathers, down), wing(-1, feathers, down)];
+  bird.add(body, beak, tail, ...wings.map((w) => w.shoulder));
   bird.scale.setScalar(1.5);
 
   // 捕まえた魚はくちばしにくわえて運ぶ
   const catchOfTheDay = createCaughtFish();
-  catchOfTheDay.position.set(0, 0.15, 1.45);
+  catchOfTheDay.position.set(0, 0.15, 1.5);
   bird.add(catchOfTheDay);
 
   const forward = new THREE.Vector3();

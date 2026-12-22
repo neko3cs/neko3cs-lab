@@ -9,16 +9,16 @@ function featherTexture(): THREE.Texture {
     outline.bezierCurveTo(50, 40, 200, 34, 254, 122);
     outline.bezierCurveTo(215, 214, 60, 214, 2, 128);
     const shade = context.createLinearGradient(0, 40, 0, 216);
-    shade.addColorStop(0, "rgb(196, 201, 210)");
+    shade.addColorStop(0, "rgb(222, 225, 230)");
     shade.addColorStop(0.45, "rgb(255, 255, 255)");
-    shade.addColorStop(1, "rgb(214, 218, 224)");
+    shade.addColorStop(1, "rgb(230, 232, 236)");
     context.fillStyle = shade;
     context.fill(outline);
     context.save();
     context.clip(outline);
-    context.strokeStyle = "rgba(120, 130, 148, 0.45)";
-    context.lineWidth = 2.5;
-    for (let x = -60; x < 256; x += 11) {
+    context.strokeStyle = "rgba(130, 138, 152, 0.22)";
+    context.lineWidth = 1.2;
+    for (let x = -60; x < 256; x += 5) {
       for (const side of [-1, 1]) {
         context.beginPath();
         context.moveTo(x, 128);
@@ -28,11 +28,11 @@ function featherTexture(): THREE.Texture {
     }
     context.restore();
     // 縁を暗くして、重なった羽根の境目を見せる
-    context.strokeStyle = "rgb(150, 158, 174)";
-    context.lineWidth = 7;
+    context.strokeStyle = "rgba(190, 195, 204, 0.55)";
+    context.lineWidth = 4;
     context.stroke(outline);
     context.strokeStyle = "rgb(150, 146, 136)";
-    context.lineWidth = 5;
+    context.lineWidth = 3;
     context.beginPath();
     context.moveTo(2, 128);
     context.lineTo(232, 126);
@@ -44,7 +44,8 @@ export function featherMaterial(): THREE.Material {
   const map = featherTexture();
   const material = new THREE.MeshLambertMaterial({
     map,
-    emissive: 0x2a2e35,
+    color: 0xc6c8ca,
+    emissive: 0x15171b,
     emissiveMap: map,
     side: THREE.DoubleSide,
     vertexColors: true,
@@ -112,9 +113,9 @@ const row = (count: number, make: (t: number, i: number) => Feather) =>
 
 /** 肩から肘まで: 次列風切と、その上に重なる 2 段の雨覆。 */
 export const innerWing: Feather[] = [
-  ...row(13, (t, i) => ({ root: [t * 0.86, i * 0.0015, 0.1], angle: t * 0.12, length: 0.54, width: 0.2, shade: 0.9 })),
-  ...row(14, (t, i) => ({ root: [t * 0.86, 0.024 + i * 0.001, 0.24], angle: 0.1, length: 0.34, width: 0.16, shade: 0.96 })),
-  ...row(18, (t, i) => ({ root: [t * 0.86, 0.045 + i * 0.0007, 0.37], angle: 0.2, length: 0.2, width: 0.12, shade: 1 })),
+  ...row(13, (t, i) => ({ root: [t * 0.86, i * 0.0015, 0.1], angle: t * 0.12, length: 0.54, width: 0.3, shade: 0.9 })),
+  ...row(14, (t, i) => ({ root: [t * 0.86, 0.024 + i * 0.001, 0.24], angle: 0.1, length: 0.4, width: 0.26, shade: 0.96 })),
+  ...row(18, (t, i) => ({ root: [t * 0.86, 0.045 + i * 0.0007, 0.37], angle: 0.2, length: 0.27, width: 0.2, shade: 1 })),
 ];
 
 /** 肘から先: 先端ほど外へ開く初列風切と、雨覆。 */
@@ -123,11 +124,11 @@ export const outerWing: Feather[] = [
     root: [t * 0.82, i * 0.0015, 0.14 - t * 0.14],
     angle: 0.12 + t ** 1.6 * 1.35,
     length: 0.54 + Math.sin(t * Math.PI * 0.8) * 0.16,
-    width: 0.2 - t * 0.075,
+    width: 0.3 - t * 0.14,
     shade: 0.88,
   })),
-  ...row(14, (t, i) => ({ root: [t * 0.84, 0.026 + i * 0.001, 0.25 - t * 0.2], angle: 0.2 + t, length: 0.33 - t * 0.1, width: 0.11, shade: 0.96 })),
-  ...row(16, (t, i) => ({ root: [t * 0.84, 0.047 + i * 0.0007, 0.36 - t * 0.27], angle: 0.35 + t, length: 0.19 - t * 0.06, width: 0.085, shade: 1 })),
+  ...row(14, (t, i) => ({ root: [t * 0.84, 0.026 + i * 0.001, 0.25 - t * 0.2], angle: 0.2 + t, length: 0.38 - t * 0.1, width: 0.2, shade: 0.96 })),
+  ...row(16, (t, i) => ({ root: [t * 0.84, 0.047 + i * 0.0007, 0.36 - t * 0.27], angle: 0.35 + t, length: 0.26 - t * 0.08, width: 0.16, shade: 1 })),
 ];
 
 export const tailFan: Feather[] = row(9, (t, i) => ({
