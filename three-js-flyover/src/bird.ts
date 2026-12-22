@@ -1,36 +1,13 @@
 import * as THREE from "three";
-
-/** 翼の 1 区画を、前縁と後縁の点列から作る。右の翼は +x へ伸びる。 */
-function wingPanel(leading: [number, number][], trailing: [number, number][], side: number, material: THREE.Material) {
-  const position: number[] = [];
-  for (let i = 0; i < leading.length - 1; i++) {
-    const [a, b, c, d] = [leading[i], trailing[i], leading[i + 1], trailing[i + 1]];
-    for (const [x, z] of [a, b, c, c, b, d]) position.push(x * side, 0, z);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  geometry.computeVertexNormals();
-  return new THREE.Mesh(geometry, material);
-}
+import { featherGeometry, featherMaterial, innerWing, outerWing, tailFan } from "./feathers.ts";
 
 function wing(side: number, material: THREE.Material) {
   const shoulder = new THREE.Group();
-  shoulder.position.set(side * 0.16, 0.08, 0);
+  shoulder.position.set(side * 0.14, 0.08, 0);
   const elbow = new THREE.Group();
   elbow.position.x = side * 0.85;
-  shoulder.add(
-    wingPanel([[0, 0.3], [0.45, 0.38], [0.85, 0.32]], [[0, -0.35], [0.45, -0.42], [0.85, -0.36]], side, material),
-    elbow,
-  );
-  // 先端の後縁はぎざぎざにして、風切羽を表す
-  elbow.add(
-    wingPanel(
-      [[0, 0.32], [0.2, 0.3], [0.4, 0.26], [0.6, 0.18], [0.8, 0.08], [1, -0.04], [1.18, -0.2]],
-      [[0, -0.36], [0.2, -0.26], [0.4, -0.38], [0.6, -0.24], [0.8, -0.36], [1, -0.22], [1.2, -0.32]],
-      side,
-      material,
-    ),
-  );
+  shoulder.add(new THREE.Mesh(featherGeometry(innerWing, side), material), elbow);
+  elbow.add(new THREE.Mesh(featherGeometry(outerWing, side), material));
   return { side, shoulder, elbow };
 }
 
@@ -66,8 +43,8 @@ export function createBird() {
   const beak = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.34, 8).rotateX(Math.PI / 2), yellow);
   beak.position.set(0, 0.17, 1.33);
 
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.45, 8).scale(1, 0.35, 1).rotateX(-Math.PI / 2), white);
-  tail.position.z = -0.66;
+  const feathers = featherMaterial();
+  const tail = new THREE.Mesh(featherGeometry(tailFan), feathers);
 
   for (const x of [-0.06, 0.06]) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.85, 6).rotateX(Math.PI / 2), dark);
@@ -75,7 +52,7 @@ export function createBird() {
     bird.add(leg);
   }
 
-  const wings = [wing(1, white), wing(-1, white)];
+  const wings = [wing(1, feathers), wing(-1, feathers)];
   bird.add(body, neck, head, beak, tail, ...wings.map((w) => w.shoulder));
   bird.scale.setScalar(1.5);
 
@@ -93,10 +70,11 @@ export function createBird() {
         elbow.rotation.z = side * (-0.05 + 0.5 * effort * Math.sin(phase - 1.1));
       }
 
-      offset.set(1.6 + 1.4 * Math.sin(seconds * 0.23), -2.4 + 0.6 * Math.sin(seconds * 0.41) - 0.12 * effort * Math.sin(phase), -15);
+      offset.set(1.6 + 1.4 * Math.sin(seconds * 0.23), -3 + 0.6 * Math.sin(seconds * 0.41) - 0.12 * effort * Math.sin(phase), -15);
       bird.position.copy(camera.localToWorld(offset));
       camera.getWorldDirection(heading).setY(0).normalize();
       bird.lookAt(heading.add(bird.position));
+      bird.rotateX(0.16); // 少し頭を下げて、翼の上面を見せる
       bird.rotateZ(0.12 * Math.sin(seconds * 0.23 + 1.3));
     },
   };

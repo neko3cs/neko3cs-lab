@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { noise } from "./noise.ts";
 
 const SIZE = 256;
+const LEAF_FILL: [number, number, number] = [170, 185, 140];
 
 /** 決まった順序で 0〜1 を返す。実行のたびに同じ形になるようにする。 */
 function sequence(seed: number): () => number {
@@ -9,15 +10,16 @@ function sequence(seed: number): () => number {
   return () => noise(seed * 17.13 + i++ * 7.77, seed * 3.1 + i * 1.93);
 }
 
-function toTexture(draw: (context: CanvasRenderingContext2D) => void): THREE.Texture {
+/** 正方形の canvas に描いた絵を、透過部分の色を fill で埋めたテクスチャにする。 */
+export function toTexture(fill: [number, number, number], draw: (context: CanvasRenderingContext2D) => void): THREE.Texture {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = SIZE;
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
   draw(context);
   const { data } = context.getImageData(0, 0, SIZE, SIZE);
-  // 透明部分が黒のままだと、縮小表示で葉の縁が黒ずむ
+  // 透明部分が黒のままだと、縮小表示で縁が黒ずむ
   for (let k = 0; k < data.length; k += 4) {
-    if (data[k + 3] < 200) data.set([170, 185, 140], k);
+    if (data[k + 3] < 200) data.set(fill, k);
   }
   const texture = new THREE.DataTexture(new Uint8Array(data.buffer), SIZE, SIZE);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -40,7 +42,7 @@ function stroke(context: CanvasRenderingContext2D, x: number, y: number, tx: num
 
 /** 左端が根元の、針葉樹の枝。 */
 export function needleBranch(): THREE.Texture {
-  return toTexture((context) => {
+  return toTexture(LEAF_FILL, (context) => {
     const random = sequence(1);
     context.lineCap = "round";
     stroke(context, 0, 128, 236, 128, 7, 130);
@@ -64,7 +66,7 @@ export function needleBranch(): THREE.Texture {
 
 /** 広葉樹の葉の塊。 */
 export function leafCluster(): THREE.Texture {
-  return toTexture((context) => {
+  return toTexture(LEAF_FILL, (context) => {
     const random = sequence(2);
     for (let i = 0; i < 420; i++) {
       const angle = random() * Math.PI * 2;

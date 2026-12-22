@@ -28,6 +28,7 @@ Space キーで一時停止と再開ができます。
 | `src/post.ts` | bloom と色調整 |
 | `src/temple.ts` | 本堂・三重塔・門の形状生成 |
 | `src/bird.ts` | カメラの前を飛ぶ白鷺と羽ばたき |
+| `src/feathers.ts` | 羽根のテクスチャと、翼・尾の形状 |
 | `src/flight.ts` | 谷を一周するカメラ経路 |
 | `src/main.ts` | 描画の初期化とループ |
 
