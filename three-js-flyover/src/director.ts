@@ -180,14 +180,16 @@ export function createDirector(terrain: Terrain) {
       camera.rotateY(0.003 * (Math.sin(t * 1.9 + 2) + 0.6 * Math.sin(t * 4.3)));
       camera.rotateZ(0.012 * Math.sin(t * 0.9) + 0.003 * Math.sin(t * 3.7));
 
-      bird.tuck = smoothstep(1.6, 3.2, d) * smoothstep(6, 4.6, d) + 0.42 * smoothstep(4.6, 6, d) * smoothstep(16, 14.6, d);
+      bird.beat = sample(beats, t);
+      // 水中では畳んだ翼を少し開いては、後ろへ押し流して進む
+      const paddling = smoothstep(4.8, 6, d) * smoothstep(14.8, 14, d);
+      const open = (0.5 - 0.5 * Math.cos(bird.beat * Math.PI * 2)) ** 1.5;
+      bird.tuck = smoothstep(1.6, 3.2, d) * smoothstep(15.5, 14.3, d) * (1 - 0.36 * paddling * open);
       // 数回羽ばたいては滑空する
       const cruising = 0.03 + 0.85 * smoothstep(-0.55, 0.35, Math.sin(t * 1.25 + 0.6));
       // 浮上して空へ戻るあいだは力強く羽ばたく
       bird.effort = Math.max(cruising * (1 - overRiver(d)), smoothstep(14, 15.2, d) * smoothstep(23, 19.5, d) * 1.08);
-      // 水中では半ば畳んだ翼で水をかく
-      bird.effort = Math.max(bird.effort, 0.75 * smoothstep(5, 6.5, d) * smoothstep(15, 14, d));
-      bird.beat = sample(beats, t);
+      bird.effort = Math.max(bird.effort, 0.6 * paddling);
       return bird;
     },
   };

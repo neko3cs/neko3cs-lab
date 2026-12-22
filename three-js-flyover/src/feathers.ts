@@ -40,7 +40,7 @@ function featherTexture(): THREE.Texture {
   });
 }
 
-export function featherMaterial(): THREE.Material {
+export function featherMaterial(): THREE.MeshLambertMaterial {
   const map = featherTexture();
   const material = new THREE.MeshLambertMaterial({
     map,

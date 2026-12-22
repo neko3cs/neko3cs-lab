@@ -229,7 +229,7 @@ export function createWing(side: number, feather: THREE.Material, down: THREE.Ma
       const rising = smoothstep(-0.15, 0.9, -Math.sin(phase - 0.25));
       const falling = smoothstep(-0.15, 0.9, Math.sin(phase - 0.15));
       // 打ち上げでは肘と手首を曲げて翼をすぼめ、空気の抵抗を逃がす
-      const fold = tuck + (1 - tuck) * power * 0.36 * rising;
+      const flex = power * 0.36 * rising;
 
       const at = new THREE.Vector3(0.07, 0.075, 0.34);
       for (let i = 0; i <= STEPS; i++) {
@@ -241,22 +241,28 @@ export function createWing(side: number, feather: THREE.Material, down: THREE.Ma
         const elevation =
           0.16 - 0.24 * span * (1 - 0.6 * power) + // 滑空時はゆるい弓なり
           power * (0.12 + (0.52 + 0.26 * span) * wave) -
-          power * 0.42 * rising * hand -
-          0.22 * tuck * (1 - span);
-        const sweep = fold * (1.15 * (1 - forearm) - 0.75 * forearm * (1 - hand) + 1.75 * hand) + 0.1 * hand - 0.08 * (1 - hand);
+          power * 0.34 * rising * hand;
+        // 畳むときは関節で折らず、翼全体を後ろへなびかせて体に沿わせる
+        const sweep =
+          flex * (1.0 * (1 - forearm) - 0.55 * forearm * (1 - hand) + 1.2 * hand) +
+          (1 - tuck) * (0.1 * hand - 0.08 * (1 - hand)) +
+          tuck * (0.95 + 0.5 * span);
         // 腕の羽根は骨が動いてもほぼ後ろを向き、手の羽根は手と一緒に回る
-        const heading = sweep * (0.25 + 0.75 * hand) + 0.35 * tuck * (1 - hand);
+        const heading = (sweep - tuck * (0.95 + 0.5 * span)) * (0.25 + 0.75 * hand) + 0.16 * tuck;
+        // 畳んだ翼の面は、背中から脇腹へ回り込む
+        const drape = elevation - 0.75 * tuck;
+        const rise = elevation * (1 - tuck) - 0.1 * tuck;
         const twist = span * power * (0.42 * rising - 0.3 * falling) + 0.05 * (1 - tuck);
 
         const section = sections[i];
         section.at.copy(at);
-        section.outward.set(Math.cos(heading) * Math.cos(elevation), Math.sin(elevation), -Math.sin(heading) * Math.cos(elevation));
+        section.outward.set(Math.cos(heading) * Math.cos(drape), Math.sin(drape), -Math.sin(heading) * Math.cos(drape));
         section.forward.set(Math.sin(heading), 0, Math.cos(heading)).applyAxisAngle(section.outward, -twist);
         section.up.crossVectors(section.forward, section.outward).normalize();
-        const step = REACH / STEPS;
-        at.x += Math.cos(sweep) * Math.cos(elevation) * step;
-        at.y += Math.sin(elevation) * step;
-        at.z -= Math.sin(sweep) * Math.cos(elevation) * step;
+        const step = (REACH * (1 - 0.3 * tuck)) / STEPS;
+        at.x += Math.cos(sweep) * Math.cos(rise) * step;
+        at.y += Math.sin(rise) * step;
+        at.z -= Math.sin(sweep) * Math.cos(rise) * step;
       }
 
       for (let i = 0; i <= STEPS; i++) {
@@ -274,7 +280,7 @@ export function createWing(side: number, feather: THREE.Material, down: THREE.Ma
         }
       }
       armPosition.needsUpdate = armNormal.needsUpdate = true;
-      feathers.pose(sectionAt, 0.1 * (1 - tuck) + power * (0.34 * falling - 0.22 * rising), Math.min(1, fold * 0.9));
+      feathers.pose(sectionAt, 0.1 * (1 - tuck) + power * (0.34 * falling - 0.22 * rising), Math.min(1, tuck + flex * 0.9));
     },
   };
 }

@@ -4,6 +4,8 @@ import type { BirdState } from "./director.ts";
 import { createCaughtFish } from "./fish.ts";
 import { featherMaterial } from "./feathers.ts";
 import { loft } from "./loft.ts";
+import { smoothstep } from "./noise.ts";
+import { WATER_LEVEL } from "./terrain.ts";
 import { createTail, createWing } from "./wing.ts";
 
 /** 体を覆う羽毛。根元から先へ重なる小さな羽の筋を、濃淡と凹凸で表す。 */
@@ -90,12 +92,18 @@ export function createBird() {
   catchOfTheDay.object.position.set(0, 0.15, 1.5);
   bird.add(catchOfTheDay.object);
 
+  // 水中では日差しが弱まり、濡れた羽が沈んだ色になる
+  const plumes = [down, feathers].map((material) => ({ color: material.color, dry: material.color.clone() }));
+  const wet = new THREE.Color(0.36, 0.5, 0.52);
   const forward = new THREE.Vector3();
   const target = new THREE.Vector3();
+  const tint = new THREE.Color();
 
   return {
     object: bird,
     update({ position, velocity, tuck, effort, beat }: BirdState, seconds: number, hasFish: boolean) {
+      const depth = smoothstep(0.2, -1.5, position.y - WATER_LEVEL);
+      for (const { color, dry } of plumes) color.copy(dry).lerp(tint.copy(dry).multiply(wet), depth);
       for (const wing of wings) wing.pose({ beat, effort, tuck });
       const power = effort * (1 - tuck);
       const stroke = Math.sin(beat * Math.PI * 2);
