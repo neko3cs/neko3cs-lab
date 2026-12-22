@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flyover</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #0b0e10;
+    }
+
+    body {
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    #player {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: 12px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      font: 12px system-ui, sans-serif;
+      color: #fff;
+      text-shadow: 0 1px 3px #000;
+    }
+
+    #seek {
+      flex: 1;
+      accent-color: #fff;
+    }
+
+    #hint {
+      position: fixed;
+      color: #fff;
+      font: 14px system-ui, sans-serif;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="hint">生成中…</div>
+  <div id="player">
+    <span id="clock">0:00 / 0:30</span>
+    <input id="seek" type="range" min="0" max="30" step="0.01" value="0" aria-label="再生位置" />
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+
+</html>
