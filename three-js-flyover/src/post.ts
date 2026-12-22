@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { CameraPass, type Motion } from "./camera-pass.ts";
+import type { Terrain } from "./terrain.ts";
 
 /** 画面出力後の色調整。彩度とコントラストを整え、周辺を少し落とす。 */
 const grade = {
@@ -33,8 +34,12 @@ const grade = {
       vec2 at = vUv + wobble;
       vec3 color = vec3(texture2D(tDiffuse, at + fringe).r, texture2D(tDiffuse, at).g, texture2D(tDiffuse, at - fringe).b);
       float luma = dot(color, vec3(0.299, 0.587, 0.114));
-      color = mix(vec3(luma), color, 1.18);
-      color = mix(color, color * color * (3.0 - 2.0 * color), 0.55);
+      color = mix(vec3(luma), color, 1.16);
+      // 水中は濁りで明暗が狭まるので、広げ直す
+      color = mix(color, max(color - 0.15, 0.0) * 1.5, submerged);
+      // 浮いた黒を締めてから、中間の明暗を強める
+      color = max(color - 0.03, 0.0) / 0.97;
+      color = mix(color, color * color * (3.0 - 2.0 * color), 0.6);
       // 影は青く、明部は暖かくする
       color *= mix(vec3(0.97, 1.0, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.15, 0.75, luma));
       color *= 1.0 - 0.5 * dot(fromCenter, fromCenter);
@@ -46,10 +51,16 @@ const grade = {
   `,
 };
 
-export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-  const composer = new EffectComposer(renderer, target);
-  composer.addPass(new RenderPass(scene, camera));
+export function createPost(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.PerspectiveCamera,
+  terrain: Terrain,
+  noiseMap: THREE.Texture,
+) {
+  const composer = new EffectComposer(renderer);
+  const shot = new CameraPass(scene, camera, terrain, noiseMap);
+  composer.addPass(shot);
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.16, 0.6, 1.6));
   composer.addPass(new OutputPass());
   const grading = new ShaderPass(grade);
@@ -60,7 +71,10 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     composer.setSize(width, height);
   }
   return {
-    render(submerged: boolean, seconds: number, fade: number) {
+    render(submerged: boolean, seconds: number, fade: number, motion: Motion) {
+      shot.submerged = submerged;
+      shot.time = seconds;
+      shot.motion = motion;
       grading.uniforms.fade.value = fade;
       grading.uniforms.submerged.value = submerged ? 1 : 0;
       grading.uniforms.time.value = seconds;

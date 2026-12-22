@@ -1,13 +1,15 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { TEMPLE } from "./terrain.ts";
+import { noiseGlsl } from "./atmosphere.ts";
+import { surfaceGlsl, type Surfaces } from "./surfaces.ts";
+import { shadeByTerrain, TEMPLE, type Terrain } from "./terrain.ts";
 
-const WOOD = 0x3d2a1e;
-const VERMILION = 0x9a3b24;
-const PLASTER = 0xd8d0bd;
-const TILE = 0x454b52;
-const STONE = 0x77736a;
-const GOLD = 0xc79a45;
+const WOOD = 0x33261b;
+const VERMILION = 0x6b3322;
+const PLASTER = 0xa39a84;
+const TILE = 0x3a3e40;
+const STONE = 0x625f55;
+const GOLD = 0x80663a;
 
 function paint(geometry: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry;
@@ -44,7 +46,7 @@ function roof(width: number, depth: number, rise: number, y: number): THREE.Buff
 
   for (let side = 0; side < 4; side++) {
     for (let i = 0; i < columns; i++) {
-      const shade = i % 2 === 0 ? 1.25 : 0.8;
+      const shade = i % 2 === 0 ? 1.15 : 0.7;
       for (let j = 0; j < rows; j++) {
         const a = point(side, i / columns, j / rows);
         const b = point(side, (i + 1) / columns, j / rows);
@@ -114,8 +116,34 @@ function gate() {
   ];
 }
 
+/** 雨だれ、苔、色あせで古びた材質。 */
+function weathered(surfaces: Surfaces, terrain: Terrain): THREE.Material {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.rockMap = { value: surfaces.rock };
+    shadeByTerrain(shader, terrain.sunMap);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\nuniform sampler2D rockMap;\n${noiseGlsl}\n${surfaceGlsl}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        vec3 face = normalize(cross(dFdx(vFogWorld), dFdy(vFogWorld)));
+        vec4 worn = rockDetail(rockMap, vFogWorld, face, 6.0);
+        float upward = abs(face.y);
+        vec2 along = vec2(dot(vFogWorld.xz, vec2(0.7, 0.7)), dot(vFogWorld.xz, vec2(-0.7, 0.7)));
+        // 壁には縦の雨だれ、屋根には大きな色むら
+        float drip = valueNoise(vec2(along.x * 2.2 + along.y * 2.2, vFogWorld.y * 0.22));
+        float stain = valueNoise(vFogWorld.xz * 0.23 + 4.0) * 0.6 + valueNoise(vFogWorld.xz * 0.9) * 0.4;
+        diffuseColor.rgb *= 0.35 + 0.85 * worn.w + 0.4 * mix(drip, stain, upward);
+        float luma = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(luma) * vec3(1.06, 1.0, 0.9), 0.3 * stain);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.040, 0.046, 0.018), smoothstep(0.58, 0.8, stain) * smoothstep(0.4, 0.8, upward) * 0.7);`)
+      .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
+        normal = normalize(normal + (viewMatrix * vec4(worn.xyz, 0.0)).xyz * 0.35);`);
+  };
+  return material;
+}
+
 /** 本堂・三重塔・門を配した寺。正面 (+z) を谷に向ける。 */
-export function createTemple(): THREE.Mesh {
+export function createTemple(surfaces: Surfaces, terrain: Terrain): THREE.Mesh {
   const place = (parts: THREE.BufferGeometry[], x: number, z: number) =>
     parts.map((part) => part.translate(x, 0, z));
   const lanterns = [-1, 1].flatMap((side) =>
@@ -131,7 +159,7 @@ export function createTemple(): THREE.Mesh {
     ...place(gate(), -4, 44),
     ...lanterns,
   ]);
-  const temple = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const temple = new THREE.Mesh(geometry, weathered(surfaces, terrain));
   temple.position.set(TEMPLE.x, TEMPLE.height, TEMPLE.z);
   temple.rotation.y = TEMPLE.facing;
   temple.castShadow = temple.receiveShadow = true;

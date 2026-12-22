@@ -172,6 +172,10 @@ export interface WingPose {
   tuck: number;
 }
 
+/** 羽ばたきによる翼の傾きの目安。動きのぶれの計算に使う。 */
+export const strokeAngle = (beat: number, effort: number, tuck: number) =>
+  effort * (1 - tuck) * 0.75 * Math.cos(beat * Math.PI * 2 - 0.6);
+
 /** 片翼。骨格を 1 本の曲線として動かし、羽根と前縁の腕をそれに沿わせる。 */
 export function createWing(side: number, feather: THREE.Material, down: THREE.Material) {
   const feathers = new Feathers(wingFeathers, side, feather);

@@ -111,7 +111,7 @@ const groundGlsl = /* glsl */ `
     float patches = valueNoise(p.xz / 23.0) * 0.6 + valueNoise(p.xz / 7.0) * 0.4;
 
     float meadow = smoothstep(0.35, 0.65, vMask.x + (soil.z - 0.5) * 0.7);
-    vec3 floorColor = mix(vec3(0.020, 0.016, 0.009), vec3(0.062, 0.056, 0.028), soil.z);
+    vec3 floorColor = mix(vec3(0.012, 0.014, 0.006), vec3(0.046, 0.050, 0.020), soil.z);
     vec3 grass = mix(vec3(0.018, 0.028, 0.007), vec3(0.120, 0.135, 0.042), soil.z * soil.z * 1.3) * mix(vec3(1.0), vec3(1.35, 1.05, 0.8), patches);
     vec3 color = mix(floorColor, grass, 0.35 + 0.65 * meadow);
     groundBend = vec3(soil.x, 0.0, soil.y) * 0.8;
@@ -125,14 +125,16 @@ const groundGlsl = /* glsl */ `
     groundBend = mix(groundBend, vec3(gravel.x, 0.0, gravel.y) * 0.6, pebbles);
 
     // 急斜面は岩。水平な地層と、上を向いた面の苔を重ねる
-    float cliff = smoothstep(0.77, 0.64, n.y + (rock.w - 0.55) * 0.35 + (patches - 0.5) * 0.12)
+    float cliff = smoothstep(0.70, 0.56, n.y + (rock.w - 0.55) * 0.55 + (patches - 0.5) * 0.25)
       * smoothstep(4.0, 11.0, abs(p.y - ${WATER_LEVEL.toFixed(1)}) + patches * 3.0);
-    float strata = valueNoise(vec2(p.y / 3.1 + valueNoise(p.xz / 37.0) * 5.0, (p.x + p.z) / 120.0));
-    vec3 stone = mix(vec3(0.030, 0.028, 0.026), vec3(0.270, 0.245, 0.215), rock.w * rock.w * 1.25) * (0.7 + 0.5 * strata);
-    float moss = smoothstep(0.62, 0.95, n.y + rock.y * 0.5 + (patches - 0.5) * 0.4);
-    stone = mix(stone, vec3(0.055, 0.070, 0.022) * (0.4 + rock.w), moss * 0.75);
+    // 大きな岩盤の凹凸と、雨が流れた縦の筋
+    vec4 massif = rockDetail(rockMap, p, n, 95.0);
+    float runoff = valueNoise(vec2((p.x - p.z) / 5.0 + massif.w * 6.0, p.y / 60.0));
+    vec3 stone = mix(vec3(0.030, 0.028, 0.026), vec3(0.270, 0.245, 0.215), rock.w * rock.w * 1.25) * (0.35 + 0.75 * massif.w + 0.35 * runoff);
+    float moss = smoothstep(0.42, 0.72, n.y + massif.y * 0.6 + (rock.w - 0.5) * 0.4 + (patches - 0.5) * 0.4);
+    stone = mix(stone, vec3(0.034, 0.046, 0.015) * (0.35 + 1.1 * rock.w), moss * 0.88);
     color = mix(color, stone, cliff);
-    groundBend = mix(groundBend, rock.xyz * 1.25, cliff);
+    groundBend = mix(groundBend, rock.xyz * 1.1 + massif.xyz * 0.9, cliff);
 
     // 水ぎわは濡れて暗い
     color *= mix(0.42, 1.0, smoothstep(${WATER_LEVEL.toFixed(1)} + 0.1, ${WATER_LEVEL.toFixed(1)} + 1.1, p.y + (patches - 0.5) * 0.8));
@@ -165,7 +167,7 @@ function groundMaterial(surfaces: Surfaces, sunMap: THREE.Texture): THREE.Materi
         float depth = ${WATER_LEVEL.toFixed(1)} - vGround.y;
         // 浅いほど輪郭がはっきりした網目になる
         float net = mix(caustic(vGround.xz), 0.12, smoothstep(2.0, 22.0, depth) * 0.6);
-        outgoingLight += diffuseColor.rgb * smoothstep(0.0, 1.0, depth) * vec3(1.6, 2.0, 1.8) * (0.3 + 3.0 * net);
+        outgoingLight += diffuseColor.rgb * smoothstep(0.0, 1.0, depth) * vec3(2.6, 2.7, 2.4) * (0.4 + 2.2 * net);
         #include <opaque_fragment>`);
   };
   return material;
@@ -244,7 +246,7 @@ export function createTerrain(surfaces: Surfaces): Terrain {
     const x = position.getX(k);
     const z = position.getZ(k);
     const clearing = smoothstep(0.42, 0.34, fbm(x / 130, z / 130, 3)) * smoothstep(38, 30, heights[k]);
-    const yard = smoothstep(TEMPLE.radius + 2, TEMPLE.radius - 10, Math.hypot(x - TEMPLE.x, z - TEMPLE.z));
+    const yard = smoothstep(TEMPLE.radius - 4, TEMPLE.radius - 22, Math.hypot(x - TEMPLE.x, z - TEMPLE.z) + (fbm(x / 18, z / 18, 3) - 0.45) * 40) * 0.8;
     mask[k * 3] = Math.max(clearing, smoothstep(WATER_LEVEL + 7, WATER_LEVEL + 3, heights[k]));
     mask[k * 3 + 1] = yard;
     mask[k * 3 + 2] = (1 - mask[k * 3]) * (1 - yard);

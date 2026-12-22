@@ -1,15 +1,16 @@
 import * as THREE from "three";
 import { broadleaf, conifer, leafCluster, needleBranch } from "./foliage.ts";
 import { fbm, noise, smoothstep } from "./noise.ts";
-import { shadeByTerrain, TEMPLE, type Terrain, WATER_LEVEL, WORLD_SIZE } from "./terrain.ts";
+import { shadeByTerrain, TEMPLE, type Terrain, valleyRadius, WATER_LEVEL, WORLD_SIZE } from "./terrain.ts";
 
 const SPACING = 6.6;
 const CELL = 200;
 const NEAR_DISTANCE = 210;
 const MID_DISTANCE = 620;
+const REFLECTION_DISTANCE = 1500;
 const VARIANTS = 4;
 
-type Species = "conifer" | "broadleaf";
+type Species = "conifer" | "broadleaf" | "shrub";
 
 interface Trees {
   species: Species;
@@ -18,6 +19,8 @@ interface Trees {
 }
 
 interface Cell {
+  /** 下草の区画か */
+  low: boolean;
   center: THREE.Vector3;
   near: THREE.InstancedMesh;
   mid: THREE.InstancedMesh;
@@ -56,17 +59,25 @@ export function createForest(renderer: THREE.WebGLRenderer, terrain: Terrain) {
   const color = new THREE.Color();
   const half = WORLD_SIZE / 2 - SPACING;
 
+  function plant(species: Species, x: number, z: number) {
+    dummy.updateMatrix();
+    const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)},${species}`;
+    const bucket = buckets.get(key) ?? { species, matrices: [], colors: [] };
+    bucket.matrices.push(...dummy.matrix.elements);
+    bucket.colors.push(color.r, color.g, color.b);
+    buckets.set(key, bucket);
+  }
+  const slopeAt = (x: number, z: number) =>
+    Math.hypot(terrain.heightAt(x + 6, z) - terrain.heightAt(x - 6, z), terrain.heightAt(x, z + 6) - terrain.heightAt(x, z - 6)) / 12;
+
   for (let gz = -half; gz < half; gz += SPACING) {
     for (let gx = -half; gx < half; gx += SPACING) {
       const x = gx + (noise(gx * 0.73, gz * 0.73) - 0.5) * SPACING * 1.8;
       const z = gz + (noise(gx * 0.91 + 50, gz * 0.91) - 0.5) * SPACING * 1.8;
       const y = terrain.heightAt(x, z);
-      const slope = Math.hypot(
-        terrain.heightAt(x + 6, z) - terrain.heightAt(x - 6, z),
-        terrain.heightAt(x, z + 6) - terrain.heightAt(x, z - 6),
-      ) / 12;
+      const slope = slopeAt(x, z);
       // 急斜面と川原には生やさない
-      if (slope > 1.05 || y < WATER_LEVEL + 1.8 || Math.hypot(x - TEMPLE.x, z - TEMPLE.z) < TEMPLE.radius + 4) continue;
+      if (slope > 1.45 || y < WATER_LEVEL + 1.8 || Math.hypot(x - TEMPLE.x, z - TEMPLE.z) < TEMPLE.radius - 8) continue;
       // 川岸と低地の開けた場所は、まばらな低木にする
       const open = y < WATER_LEVEL + 3 || (y < 34 && fbm(x / 130, z / 130, 3) < 0.36);
       const chance = noise(x * 4.7, z * 4.7);
@@ -76,33 +87,56 @@ export function createForest(renderer: THREE.WebGLRenderer, terrain: Terrain) {
       const exposed = smoothstep(130, 300, y);
       const around = (terrain.heightAt(x + 28, z) + terrain.heightAt(x - 28, z) + terrain.heightAt(x, z + 28) + terrain.heightAt(x, z - 28)) / 4;
       const crest = smoothstep(1.5, 7, y - around);
-      if (chance < exposed * 0.45 + crest * (0.6 + 0.4 * exposed)) continue;
+      if (chance < exposed * 0.3 + crest * 0.45 * exposed) continue;
 
       const vigor = noise(x * 1.7, z * 1.7);
-      const size = open ? 1.5 + 4 * vigor * vigor : (9 + 15 * fbm(x / 90 + 7, z / 90, 3)) * (0.55 + 0.75 * vigor) * (1 - 0.55 * exposed);
+      const size = open ? 1.5 + 4 * vigor * vigor : (8 + 17 * fbm(x / 90 + 7, z / 90, 3)) * (0.45 + 0.95 * vigor) * (1 - 0.5 * exposed);
+      // 寺のまわりは手入れされ、建物が見える高さに抑えられている
+      const garden = 1 - 0.42 * smoothstep(TEMPLE.radius + 95, TEMPLE.radius + 30, Math.hypot(x - TEMPLE.x, z - TEMPLE.z));
       const girth = 0.85 + 0.45 * exposed + 0.35 * noise(x * 2.9 + 9, z * 2.9);
       // 広葉樹は低い場所にまとまって生える
-      const species: Species = open || (fbm(x / 170 + 90, z / 170, 3) + (chance - 0.5) * 0.16 > 0.5 && y < 190) ? "broadleaf" : "conifer";
+      const species: Species = open || (fbm(x / 170 + 90, z / 170, 3) + (chance - 0.5) * 0.3 + exposed * 0.14 + crest * 0.25 > 0.5) ? "broadleaf" : "conifer";
 
-      dummy.position.set(x, y - 0.4, z);
+      dummy.position.set(x, y - 0.4 - crest * size * 0.22, z);
       dummy.rotation.set((noise(x, z * 1.3) - 0.5) * 0.1, noise(x * 2.3, z * 2.3) * Math.PI * 2, (noise(x * 1.3, z) - 0.5) * 0.1);
-      dummy.scale.set(size * girth, size, size * girth);
-      dummy.updateMatrix();
+      dummy.scale.set(size * girth * garden, size * garden, size * girth * garden);
 
       const tone = noise(x * 3.1, z * 3.1);
       const region = fbm(x / 210 + 31, z / 210, 3);
+      const kind = noise(x * 5.3 + 40, z * 5.3);
       if (species === "conifer") {
-        color.setRGB(0.050 + 0.045 * region, 0.074 + 0.030 * region, 0.030 + 0.010 * region);
+        color.setRGB(0.044 + 0.04 * region, 0.066 + 0.026 * region, 0.026 + 0.01 * region);
+        // 杉の古い葉は赤茶けている
+        if (kind > 0.78) color.lerp(new THREE.Color(0.085, 0.068, 0.03), 0.5);
+      } else if (kind > 0.9 && exposed < 0.3) {
+        // ところどころに花や若葉の淡い木、色づいた木が混じる
+        color.setRGB(0.21, 0.185, 0.095).lerp(new THREE.Color(0.2, 0.125, 0.035), tone > 0.5 ? 1 : 0);
       } else {
-        color.setRGB(0.062 + 0.095 * region * tone, 0.094 + 0.045 * region, 0.024 + 0.012 * tone);
+        color.setRGB(0.05 + 0.1 * region * tone, 0.076 + 0.05 * region * (0.5 + tone), 0.02 + 0.014 * kind);
       }
-      color.multiplyScalar(1.5 * (0.65 + 0.7 * tone));
+      color.multiplyScalar(1.85 * (0.55 + 0.9 * tone));
+      plant(species, x, z);
+    }
+  }
 
-      const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)},${species}`;
-      const bucket = buckets.get(key) ?? { species, matrices: [], colors: [] };
-      bucket.matrices.push(...dummy.matrix.elements);
-      bucket.colors.push(color.r, color.g, color.b);
-      buckets.set(key, bucket);
+  // 木の間や急斜面を埋める下草と低木。映像に近くで映る範囲だけに植える
+  for (let angle = -0.45; angle < 1.95; angle += 0.0034) {
+    for (let away = -430; away < 430; away += 5) {
+      const seedA = noise(angle * 9000, away * 1.7);
+      const seedB = noise(angle * 7000 + 30, away * 2.3);
+      const radius = valleyRadius(angle) + away + (seedA - 0.5) * 8;
+      const x = Math.cos(angle) * radius + (seedB - 0.5) * 8;
+      const z = Math.sin(angle) * radius;
+      const y = terrain.heightAt(x, z);
+      if (y < WATER_LEVEL + 2.2 || slopeAt(x, z) > 2.1 || Math.hypot(x - TEMPLE.x, z - TEMPLE.z) < TEMPLE.radius - 12) continue;
+      if (fbm(x / 34 + 70, z / 34, 3) < 0.33) continue;
+      const size = 1.3 + 3.2 * seedA * seedB + 0.8 * seedB;
+      dummy.position.set(x, y - size * 0.28, z);
+      dummy.rotation.set(0, seedB * 40, 0);
+      dummy.scale.set(size * 1.5, size, size * 1.5);
+      const tone = noise(x * 2.7, z * 2.7);
+      color.setRGB(0.06 + 0.07 * tone * seedB, 0.085 + 0.05 * tone, 0.022).multiplyScalar(1.5 * (0.45 + 0.8 * tone));
+      plant("shrub", x, z);
     }
   }
 
@@ -162,6 +196,7 @@ export function createForest(renderer: THREE.WebGLRenderer, terrain: Terrain) {
   const kinds = {
     conifer: kind(needleBranch(), variants((i) => conifer(17, 7, 30 + i)), variants((i) => conifer(9, 5, 30 + i))),
     broadleaf: kind(leafCluster(), variants((i) => broadleaf(190, 40 + i)), variants((i) => broadleaf(56, 40 + i))),
+    shrub: kind(leafCluster(), variants((i) => broadleaf(40, 50 + i)), variants((i) => broadleaf(14, 50 + i))),
   };
   const group = new THREE.Group();
 
@@ -181,9 +216,9 @@ export function createForest(renderer: THREE.WebGLRenderer, terrain: Terrain) {
     const near = instanced(nearShapes[index % VARIANTS], material);
     const mid = instanced(midShapes[index % VARIANTS], material);
     const far = instanced(card, farMaterial);
-    near.castShadow = near.receiveShadow = true;
-    mid.castShadow = mid.receiveShadow = true;
-    return { center: near.boundingSphere!.center, near, mid, far };
+    near.receiveShadow = mid.receiveShadow = true;
+    near.castShadow = mid.castShadow = species !== "shrub";
+    return { low: species === "shrub", center: near.boundingSphere!.center, near, mid, far };
   });
 
   return {
@@ -197,11 +232,11 @@ export function createForest(renderer: THREE.WebGLRenderer, terrain: Terrain) {
         cell.far.visible = distance >= MID_DISTANCE;
       }
     },
-    /** 反射用に、すべての木を板 1 枚で描く。 */
-    simplify() {
+    /** 反射用に、近くから中ほどの木だけを板 1 枚で描く。下草は省く。 */
+    simplify(camera: THREE.Camera) {
       for (const cell of cells) {
         cell.near.visible = cell.mid.visible = false;
-        cell.far.visible = true;
+        cell.far.visible = !cell.low && cell.center.distanceTo(camera.position) < REFLECTION_DISTANCE;
       }
     },
   };

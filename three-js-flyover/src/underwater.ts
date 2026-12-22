@@ -3,7 +3,7 @@ import { noiseGlsl, sunDirection, time } from "./atmosphere.ts";
 import { stoneGeometry } from "./stones.ts";
 import { type Terrain, WATER_LEVEL, WORLD_SIZE } from "./terrain.ts";
 
-export const UNDERWATER_COLOR = new THREE.Color(0.012, 0.085, 0.088);
+export const UNDERWATER_COLOR = new THREE.Color(0.022, 0.068, 0.088);
 
 /** 水中から見上げた水面。真上の円内だけ空が透け、外側は水中を映す。 */
 function createCeiling(): THREE.Mesh {
@@ -36,7 +36,7 @@ function createCeiling(): THREE.Mesh {
         float up = dot(view, normalize(vec3(slope.x * 0.9, 1.0, slope.y * 0.9)));
         float window = smoothstep(0.62, 0.74, up);
         vec3 inside = mix(vec3(0.06, 0.24, 0.24), vec3(0.75, 1.0, 1.0), smoothstep(0.72, 1.0, up));
-        vec3 outside = vec3(0.010, 0.070, 0.075) + 0.10 * pow(center * 0.625, 4.0);
+        vec3 outside = vec3(0.022, 0.075, 0.095) + 0.16 * pow(center * 0.625, 4.0);
         vec3 color = mix(outside, inside, window);
         vec3 toSun = normalize(vec3(${sunDirection.x}, ${sunDirection.y + 0.6}, ${sunDirection.z}));
         color += vec3(2.5, 2.3, 1.9) * pow(max(dot(normalize(view + vec3(slope.x, 0.0, slope.y) * 0.5), toSun), 0.0), 60.0);
@@ -87,7 +87,7 @@ function createRays(centers: THREE.Vector3[]): THREE.InstancedMesh {
         // 上下の端をぼかし、板の輪郭を見せない
         float along = smoothstep(0.0, 0.6, vUv.y) * smoothstep(1.0, 0.6, vUv.y);
         float pulse = 0.5 + 0.5 * sin(time * 0.9 + vSeed);
-        gl_FragColor = vec4(vec3(0.30, 0.62, 0.55) * across * along * pulse * smoothstep(4.0, 16.0, vNear) * 0.055, 1.0);
+        gl_FragColor = vec4(vec3(0.55, 0.85, 0.85) * across * along * pulse * smoothstep(4.0, 16.0, vNear) * 0.055, 1.0);
       }
     `,
   });

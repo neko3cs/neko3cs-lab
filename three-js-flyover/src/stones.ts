@@ -62,7 +62,7 @@ export function stoneMaterial(surfaces: Surfaces, terrain: Terrain): THREE.Mater
         diffuseColor.rgb *= mix(0.45, 1.0, smoothstep(0.1, 0.5, vFogWorld.y - ${WATER_LEVEL.toFixed(1)}) + step(vFogWorld.y, ${(WATER_LEVEL - 0.6).toFixed(1)}));`)
       .replace("#include <opaque_fragment>", `
         // 水中では水面で散った光が回り込む
-        outgoingLight += diffuseColor.rgb * smoothstep(0.0, 1.5, ${WATER_LEVEL.toFixed(1)} - vFogWorld.y) * vec3(1.2, 1.7, 1.5) * (0.35 + 0.45 * stoneNormal.y);
+        outgoingLight += diffuseColor.rgb * smoothstep(0.0, 1.5, ${WATER_LEVEL.toFixed(1)} - vFogWorld.y) * vec3(1.9, 2.0, 1.8) * (0.35 + 0.45 * stoneNormal.y);
         #include <opaque_fragment>`)
       .replace(
         "#include <normal_fragment_begin>",

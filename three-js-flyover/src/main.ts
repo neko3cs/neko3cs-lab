@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createSky, installHeightFog, time } from "./atmosphere.ts";
 import { createBird } from "./bird.ts";
+import { SHUTTER } from "./camera-pass.ts";
 import { createDirector, DIVE, LOOP } from "./director.ts";
 import { createSchools } from "./fish.ts";
 import { smoothstep } from "./noise.ts";
@@ -14,13 +15,14 @@ import { createTemple } from "./temple.ts";
 import { createTerrain, WATER_LEVEL } from "./terrain.ts";
 import { createUnderwater, UNDERWATER_COLOR } from "./underwater.ts";
 import { createWater } from "./water.ts";
+import { strokeAngle } from "./wing.ts";
 
 installHeightFog();
 
 const renderer = new THREE.WebGLRenderer();
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 1.55;
+renderer.toneMappingExposure = 1.8;
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
@@ -30,7 +32,7 @@ scene.fog = new THREE.Fog(0xffffff); // 霧を有効にするためだけの指�
 const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 30000);
 
 const sun = createSun();
-scene.add(...sun.objects, new THREE.HemisphereLight(0x8fb0e0, 0x3a3a26, 1.9));
+scene.add(...sun.objects, new THREE.HemisphereLight(0x8fb0e0, 0x34341f, 1.7));
 
 const surfaces = createSurfaces(renderer);
 const terrain = createTerrain(surfaces);
@@ -53,13 +55,13 @@ const divePoints = encounters.map(({ at }) => at);
 const schools = createSchools(encounters, director.start + DIVE.enter - 2, director.birdPosition);
 const underwater = createUnderwater(terrain, divePoints, stones);
 underwater.add(schools.object);
-scene.add(createTemple(), bird.object, splashes.object, underwater);
-const post = createPost(renderer, scene, camera);
+scene.add(createTemple(surfaces, terrain), bird.object, splashes.object, underwater);
+const post = createPost(renderer, scene, camera, terrain, surfaces.ripples);
 
 // 水面の反射はぼやけるので、反射を描くあいだは木を簡略化する
 const renderReflection = water.onBeforeRender;
 water.onBeforeRender = (...args) => {
-  forest.simplify();
+  forest.simplify(camera);
   renderReflection.apply(water, args);
   forest.update(camera);
 };
@@ -90,13 +92,24 @@ const query = new URLSearchParams(location.search);
 let seconds = Number(query.get("t")) || 0;
 paused = query.has("pause");
 
+const pastCamera = new THREE.PerspectiveCamera();
+const birdShift = new THREE.Vector3();
+
 function draw(loopSeconds: number, fade: number) {
   const sinceDive = loopSeconds - director.start;
   time.value = seconds;
 
+  // シャッターが開いた瞬間の位置も求め、そのあいだの動きをぶれとして写す
+  const { position, beat, effort, tuck } = director.update(pastCamera, loopSeconds - SHUTTER);
+  pastCamera.updateMatrixWorld();
+  birdShift.copy(position);
+  const pastStroke = strokeAngle(beat, effort, tuck);
   const state = director.update(camera, loopSeconds);
   camera.updateMatrixWorld();
+  birdShift.subVectors(state.position, birdShift);
+  const flap = strokeAngle(state.beat, state.effort, state.tuck) - pastStroke;
   bird.update(state, seconds, sinceDive > DIVE.catch);
+  bird.object.updateMatrixWorld();
   splashes.update(loopSeconds);
   schools.update(loopSeconds);
 
@@ -107,7 +120,7 @@ function draw(loopSeconds: number, fade: number) {
   sky.position.copy(camera.position);
   forest.update(camera);
   sun.follow(camera);
-  post.render(submerged, seconds, fade);
+  post.render(submerged, seconds, fade, { past: pastCamera, birdShift, bird: bird.object, flap });
 }
 
 // 着水の瞬間に準備の処理で止まらないよう、水中を先に一度描いておく

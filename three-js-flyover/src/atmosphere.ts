@@ -63,15 +63,15 @@ export function installHeightFog(): void {
       vec3 fogDirection = fogRay / fogDistance;
       if (cameraPosition.y < ${WATER_LEVEL_GLSL} && vFogWorld.y < ${WATER_LEVEL_GLSL} + 0.5) {
         // 水は赤い光から先に吸収する。見上げるほど明るい
-        gl_FragColor.rgb *= exp(-fogDistance * vec3(0.095, 0.032, 0.038));
-        vec3 murk = vec3(0.008, 0.066, 0.072) * (0.10 + 2.3 * smoothstep(-0.7, 0.9, fogDirection.y));
-        gl_FragColor.rgb += murk * (1.0 - exp(-fogDistance * 0.042));
+        gl_FragColor.rgb *= exp(-fogDistance * vec3(0.066, 0.027, 0.024));
+        vec3 murk = vec3(0.022, 0.068, 0.088) * (0.10 + 2.9 * smoothstep(-0.7, 0.9, fogDirection.y));
+        gl_FragColor.rgb += murk * (1.0 - exp(-fogDistance * 0.036));
       } else {
         float falloff = 1.0 / 30.0;
         float rise = fogRay.y * falloff;
         // 視線に沿って「高さで指数減衰する密度」を積分する
         float integral = abs(rise) > 0.001 ? (1.0 - exp(-rise)) / rise : 1.0;
-        float mist = 0.0009 * exp(-max(cameraPosition.y - 14.0, 0.0) * falloff) * integral * fogDistance;
+        float mist = 0.00035 * exp(-max(cameraPosition.y - 14.0, 0.0) * falloff) * integral * fogDistance;
         // 青い光ほど強く散乱するので、遠い山は青く霞む
         vec3 through = exp(-mist - fogDistance * vec3(0.000062, 0.000088, 0.000135));
         gl_FragColor.rgb = gl_FragColor.rgb * through + hazeColor(fogDirection) * (1.0 - through);
