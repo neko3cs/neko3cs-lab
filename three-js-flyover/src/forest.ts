@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { broadleaf, conifer, leafCluster, needleBranch } from "./foliage.ts";
 import { fbm, noise } from "./noise.ts";
-import { type Terrain, WATER_LEVEL, WORLD_SIZE } from "./terrain.ts";
+import { TEMPLE, type Terrain, WATER_LEVEL, WORLD_SIZE } from "./terrain.ts";
 
 const SPACING = 9;
 const CELL = 300;
@@ -45,7 +45,7 @@ export function createForest(terrain: Terrain) {
         terrain.heightAt(x, z + 6) - terrain.heightAt(x, z - 6),
       ) / 12;
       // 急斜面と低地の開けた場所には生やさない
-      if (slope > 1.1 || y < WATER_LEVEL + 1.5) continue;
+      if (slope > 1.1 || y < WATER_LEVEL + 1.5 || Math.hypot(x - TEMPLE.x, z - TEMPLE.z) < TEMPLE.radius + 4) continue;
       // 川岸と低地の開けた場所は、まばらな低木にする
       const open = y < WATER_LEVEL + 5 || (y < 34 && fbm(x / 130, z / 130, 3) < 0.4);
       if (open && noise(x * 4.7, z * 4.7) < 0.35) continue;

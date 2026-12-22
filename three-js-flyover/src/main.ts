@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import { createSky, installHeightFog, time } from "./atmosphere.ts";
+import { createBird } from "./bird.ts";
 import { createFlight } from "./flight.ts";
 import { createForest } from "./forest.ts";
 import { createPost } from "./post.ts";
 import { createSun } from "./sun.ts";
+import { createTemple } from "./temple.ts";
 import { createTerrain, WATER_LEVEL, WORLD_SIZE } from "./terrain.ts";
 import { createWater } from "./water.ts";
 
@@ -32,6 +34,8 @@ const water = createWater(WORLD_SIZE);
 water.position.y = WATER_LEVEL;
 scene.add(sky, terrain.mesh, water, forest.group);
 const fly = createFlight(terrain);
+const bird = createBird();
+scene.add(createTemple(), bird.object);
 const post = createPost(renderer, scene, camera);
 
 // 水面の反射はぼやけるので、反射を描くあいだは木を簡略化する
@@ -62,6 +66,8 @@ renderer.setAnimationLoop((now) => {
   if (!paused) seconds += THREE.MathUtils.clamp(timer.getDelta(), 0, 0.1);
   time.value = seconds;
   fly(camera, seconds);
+  camera.updateMatrixWorld();
+  bird.update(camera, seconds);
   sky.position.copy(camera.position);
   forest.update(camera);
   sun.follow(camera);

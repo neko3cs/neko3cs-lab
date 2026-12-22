@@ -12,6 +12,18 @@ export function valleyRadius(angle: number): number {
   return 1500 + 260 * Math.sin(angle * 3) + 140 * Math.cos(angle * 5 + 1);
 }
 
+const TEMPLE_ANGLE = 0.43;
+const TEMPLE_RADIUS = valleyRadius(TEMPLE_ANGLE) + 165;
+
+/** 寺の敷地。正面を谷の中心線の手前側 (飛んでくる方向) へ向ける。 */
+export const TEMPLE = {
+  x: Math.cos(TEMPLE_ANGLE) * TEMPLE_RADIUS,
+  z: Math.sin(TEMPLE_ANGLE) * TEMPLE_RADIUS,
+  height: 58,
+  radius: 62,
+  facing: -Math.PI * 0.72,
+};
+
 function rawHeight(x: number, z: number): number {
   const fromValley = Math.abs(Math.hypot(x, z) - valleyRadius(Math.atan2(z, x)));
   const wall = smoothstep(40, 650, fromValley);
@@ -21,7 +33,10 @@ function rawHeight(x: number, z: number): number {
   // 谷の中を蛇行する川床を掘る
   const meander = (fbm(x / 260 + 3, z / 260, 3) - 0.5) * 220;
   const river = smoothstep(75, 18, Math.abs(Math.hypot(x, z) - valleyRadius(Math.atan2(z, x)) + meander));
-  return ground + (-4 - ground) * river;
+  const carved = ground + (-4 - ground) * river;
+  // 寺の敷地は平らにならす
+  const terrace = smoothstep(TEMPLE.radius + 55, TEMPLE.radius, Math.hypot(x - TEMPLE.x, z - TEMPLE.z));
+  return carved + (TEMPLE.height - carved) * terrace;
 }
 
 /** 頂点色に、画素単位の色むらと凹凸を重ねる。 */
@@ -115,6 +130,7 @@ export function createTerrain(): Terrain {
   const meadow = new THREE.Color(0x535c2a);
   const rock = new THREE.Color(0x5f5a50);
   const shore = new THREE.Color(0x8a7f62);
+  const gravel = new THREE.Color(0x968b72);
   const color = new THREE.Color();
   for (let k = 0; k < position.count; k++) {
     const x = position.getX(k);
@@ -124,6 +140,7 @@ export function createTerrain(): Terrain {
       .lerp(meadow, smoothstep(45, 20, heights[k]) * fbm(x / 60, z / 60, 3))
       .lerp(shore, smoothstep(WATER_LEVEL + 7, WATER_LEVEL + 1, heights[k]))
       .lerp(rock, smoothstep(0.66, 0.48, normal.getY(k) + (fbm(x / 25, z / 25, 3) - 0.5) * 0.2))
+      .lerp(gravel, smoothstep(TEMPLE.radius + 2, TEMPLE.radius - 10, Math.hypot(x - TEMPLE.x, z - TEMPLE.z)))
       .multiplyScalar(0.65 + 0.35 * sun[k]);
     color.toArray(colors, k * 3);
   }
