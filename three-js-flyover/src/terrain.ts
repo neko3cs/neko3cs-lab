@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { noiseGlsl, sunDirection } from "./atmosphere.ts";
+import { noiseGlsl, sunDirection, time } from "./atmosphere.ts";
 import { clamp01, fbm, ridged, smoothstep } from "./noise.ts";
 
 export const WORLD_SIZE = 6000;
@@ -12,7 +12,22 @@ export function valleyRadius(angle: number): number {
   return 1500 + 260 * Math.sin(angle * 3) + 140 * Math.cos(angle * 5 + 1);
 }
 
-const TEMPLE_ANGLE = 0.43;
+/** 鳥が飛び込む淵の位置 (中心からの角度)。 */
+export const DIVE_ANGLE = 0.45;
+const POOL_ANGLE = DIVE_ANGLE + 0.07;
+
+const meander = (x: number, z: number) => (fbm(x / 260 + 3, z / 260, 3) - 0.5) * 220;
+
+/** 中心からの角度に対する、川の中心。 */
+export function riverPoint(angle: number, out: THREE.Vector3): THREE.Vector3 {
+  let radius = valleyRadius(angle);
+  for (let i = 0; i < 6; i++) {
+    radius = valleyRadius(angle) - meander(Math.cos(angle) * radius, Math.sin(angle) * radius);
+  }
+  return out.set(Math.cos(angle) * radius, WATER_LEVEL, Math.sin(angle) * radius);
+}
+
+const TEMPLE_ANGLE = 0.84;
 const TEMPLE_RADIUS = valleyRadius(TEMPLE_ANGLE) + 165;
 
 /** 寺の敷地。正面を谷の中心線の手前側 (飛んでくる方向) へ向ける。 */
@@ -30,10 +45,12 @@ function rawHeight(x: number, z: number): number {
   const mountains = ridged(x / 900 + 11.3, z / 900 + 4.7, 6);
   const detail = fbm(x / 160, z / 160, 4);
   const ground = 8 + detail * 40 + wall * (mountains * 520 - 40);
-  // 谷の中を蛇行する川床を掘る
-  const meander = (fbm(x / 260 + 3, z / 260, 3) - 0.5) * 220;
-  const river = smoothstep(75, 18, Math.abs(Math.hypot(x, z) - valleyRadius(Math.atan2(z, x)) + meander));
-  const carved = ground + (-4 - ground) * river;
+  // 谷の中を蛇行する川床を掘る。飛び込む場所は広く深い淵にする
+  const angle = Math.atan2(z, x);
+  const pool = smoothstep(0.17, 0.08, Math.abs(angle - POOL_ANGLE));
+  const fromRiver = Math.abs(Math.hypot(x, z) - valleyRadius(angle) + meander(x, z));
+  const river = smoothstep(75 + 30 * pool, 18 + 30 * pool, fromRiver);
+  const carved = ground + (-4 - 16 * pool - ground) * river;
   // 寺の敷地は平らにならす
   const terrace = smoothstep(TEMPLE.radius + 55, TEMPLE.radius, Math.hypot(x - TEMPLE.x, z - TEMPLE.z));
   return carved + (TEMPLE.height - carved) * terrace;
@@ -43,6 +60,7 @@ function rawHeight(x: number, z: number): number {
 function groundMaterial(): THREE.Material {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.time = time;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vGround;\nvarying float vSteep;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = position;\nvSteep = 1.0 - normal.y;");
@@ -50,7 +68,13 @@ function groundMaterial(): THREE.Material {
       .replace("#include <common>", `#include <common>
         varying vec3 vGround;
         varying float vSteep;
+        uniform float time;
         ${noiseGlsl}
+        float caustic(vec2 p) {
+          float a = valueNoise(p * 0.32 + time * vec2(0.45, 0.3));
+          float b = valueNoise(p * 0.41 - time * vec2(0.35, 0.5) + 7.0);
+          return pow(1.0 - abs(a - b), 9.0);
+        }
         float grain(vec2 p) {
           return valueNoise(p / 31.0) * 0.5 + valueNoise(p / 9.0) * 0.32 + valueNoise(p / 2.3) * 0.18;
         }
@@ -64,7 +88,11 @@ function groundMaterial(): THREE.Material {
       .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
         float bumpBase = surface(vGround);
         vec2 bump = vec2(surface(vGround + vec3(2.0, 0.0, 0.0)) - bumpBase, surface(vGround + vec3(0.0, 0.0, 2.0)) - bumpBase);
-        normal = normalize(normal - (viewMatrix * vec4(bump.x, 0.0, bump.y, 0.0)).xyz * 2.2);`);
+        normal = normalize(normal - (viewMatrix * vec4(bump.x, 0.0, bump.y, 0.0)).xyz * 2.2);`)
+      .replace("#include <opaque_fragment>", `
+        float submerged = smoothstep(0.0, -2.0, vGround.y - ${WATER_LEVEL.toFixed(1)});
+        outgoingLight += submerged * vec3(0.10, 0.22, 0.22) * (0.25 + 1.8 * caustic(vGround.xz));
+        #include <opaque_fragment>`);
   };
   return material;
 }

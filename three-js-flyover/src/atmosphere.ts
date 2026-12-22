@@ -2,6 +2,8 @@ import * as THREE from "three";
 
 export const sunDirection = new THREE.Vector3(-0.75, 0.42, -0.5).normalize();
 
+const WATER_LEVEL_GLSL = "6.0"; // terrain.ts の WATER_LEVEL と揃える
+
 /** 経過秒。雲と波の動きで共有する。 */
 export const time = { value: 0 };
 
@@ -74,7 +76,14 @@ export function installHeightFog(): void {
       float mist = 0.0017 * exp(-max(cameraPosition.y - 20.0, 0.0) * falloff) * integral * fogDistance;
       float haze = 0.000055 * fogDistance;
       float fogAmount = 1.0 - exp(-(mist + haze));
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, displayToOutput(hazeColor(fogRay / fogDistance)), fogAmount);
+      if (cameraPosition.y < ${WATER_LEVEL_GLSL} && vFogWorld.y < ${WATER_LEVEL_GLSL} + 0.5) {
+        // 水は赤い光から先に吸収する
+        gl_FragColor.rgb *= exp(-fogDistance * vec3(0.030, 0.010, 0.008));
+        vec3 murk = displayToOutput(vec3(0.03, 0.27, 0.33));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, murk, 1.0 - exp(-fogDistance * 0.018));
+      } else {
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, displayToOutput(hazeColor(fogRay / fogDistance)), fogAmount);
+      }
     #endif
   `;
 }

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import type { BirdState } from "./director.ts";
+import { createCaughtFish } from "./fish.ts";
 import { featherGeometry, featherMaterial, innerWing, outerWing, tailFan } from "./feathers.ts";
 
 function wing(side: number, material: THREE.Material) {
@@ -15,7 +17,7 @@ function ellipsoid(x: number, y: number, z: number, material: THREE.Material) {
   return new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12).scale(x, y, z), material);
 }
 
-/** カメラの少し前を飛ぶ白鷺。 */
+/** 白鷺。 */
 export function createBird() {
   const white = new THREE.MeshLambertMaterial({ color: 0xe9ebee, emissive: 0x2a2e35, side: THREE.DoubleSide });
   const yellow = new THREE.MeshLambertMaterial({ color: 0xc79a30 });
@@ -56,26 +58,31 @@ export function createBird() {
   bird.add(body, neck, head, beak, tail, ...wings.map((w) => w.shoulder));
   bird.scale.setScalar(1.5);
 
-  const offset = new THREE.Vector3();
-  const heading = new THREE.Vector3();
+  // 捕まえた魚はくちばしにくわえて運ぶ
+  const catchOfTheDay = createCaughtFish();
+  catchOfTheDay.position.set(0, 0.15, 1.45);
+  bird.add(catchOfTheDay);
+
+  const forward = new THREE.Vector3();
+  const target = new THREE.Vector3();
 
   return {
     object: bird,
-    update(camera: THREE.Camera, seconds: number) {
-      // 数秒ごとに羽ばたきと滑空を切り替える
-      const effort = 0.25 + 0.75 * THREE.MathUtils.smoothstep(Math.sin(seconds * 0.7), -0.5, 0.3);
+    update({ position, velocity, tuck, effort }: BirdState, seconds: number, hasFish: boolean) {
       const phase = seconds * Math.PI * 2 * 1.4;
       for (const { side, shoulder, elbow } of wings) {
-        shoulder.rotation.z = side * (0.1 + 0.55 * effort * Math.sin(phase));
-        elbow.rotation.z = side * (-0.05 + 0.5 * effort * Math.sin(phase - 1.1));
+        const flap = effort * (1 - tuck);
+        shoulder.rotation.set(0, side * tuck * 1.15, side * (0.1 * (1 - tuck) + 0.55 * flap * Math.sin(phase)));
+        elbow.rotation.set(0, side * tuck * 0.75, side * (-0.05 * (1 - tuck) + 0.5 * flap * Math.sin(phase - 1.1)));
       }
-
-      offset.set(1.6 + 1.4 * Math.sin(seconds * 0.23), -3 + 0.6 * Math.sin(seconds * 0.41) - 0.12 * effort * Math.sin(phase), -15);
-      bird.position.copy(camera.localToWorld(offset));
-      camera.getWorldDirection(heading).setY(0).normalize();
-      bird.lookAt(heading.add(bird.position));
-      bird.rotateX(0.16); // 少し頭を下げて、翼の上面を見せる
-      bird.rotateZ(0.12 * Math.sin(seconds * 0.23 + 1.3));
+      bird.position.copy(position);
+      bird.position.y -= 0.12 * effort * Math.sin(phase);
+      forward.copy(velocity).normalize();
+      // 水平飛行では少し頭を下げて、翼の上面を見せる
+      forward.y -= 0.16 * (1 - Math.abs(forward.y));
+      bird.lookAt(target.copy(bird.position).add(forward));
+      bird.rotateZ(0.12 * Math.sin(seconds * 0.23 + 1.3) * (1 - tuck));
+      catchOfTheDay.visible = hasFish;
     },
   };
 }

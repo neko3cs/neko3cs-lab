@@ -42,7 +42,7 @@ function featherTexture(): THREE.Texture {
 
 export function featherMaterial(): THREE.Material {
   const map = featherTexture();
-  return new THREE.MeshLambertMaterial({
+  const material = new THREE.MeshLambertMaterial({
     map,
     emissive: 0x2a2e35,
     emissiveMap: map,
@@ -51,6 +51,14 @@ export function featherMaterial(): THREE.Material {
     alphaTest: 0.5,
     alphaToCoverage: true,
   });
+  material.onBeforeCompile = (shader) => {
+    // 裏から見ても法線を反転させず、翼の下面が黒くつぶれないようにする
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <normal_fragment_begin>",
+      "#include <normal_fragment_begin>\nnormal = normalize(vNormal);",
+    );
+  };
+  return material;
 }
 
 const CHORD = 1.3;
