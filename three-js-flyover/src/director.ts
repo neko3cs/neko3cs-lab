@@ -47,8 +47,10 @@ export interface BirdState {
   velocity: THREE.Vector3;
   /** 1 で翼を畳みきる */
   tuck: number;
-  /** 羽ばたきの強さ */
+  /** 羽ばたきの大きさ */
   effort: number;
+  /** 羽ばたきの位相 (周) */
+  beat: number;
 }
 
 export function createDirector(terrain: Terrain) {
@@ -79,10 +81,20 @@ export function createDirector(terrain: Terrain) {
     distances.push(distances[i - 1] + speed(i * step) * step);
   }
 
-  function distanceAt(t: number): number {
-    const i = Math.max(0, Math.min(distances.length - 2, Math.floor(t / step)));
-    return distances[i] + (distances[i + 1] - distances[i]) * (t / step - i);
+  // 羽ばたきの速さ (回/秒)。水中では水の重さで遅く、浮上した直後は速い
+  const beats = [0];
+  for (let i = 1; i <= (LOOP + 2) / step; i++) {
+    const d = i * step - start;
+    const underwater = smoothstep(3.6, 4.6, d) * smoothstep(15.2, 14.2, d);
+    const climbing = smoothstep(14.4, 15.4, d) * smoothstep(22, 18, d);
+    beats.push(beats[i - 1] + (1.75 - 1.05 * underwater + 0.65 * climbing) * step);
   }
+
+  function sample(table: number[], t: number): number {
+    const i = Math.max(0, Math.min(table.length - 2, Math.floor(t / step)));
+    return table[i] + (table[i + 1] - table[i]) * (t / step - i);
+  }
+  const distanceAt = (t: number) => sample(distances, t);
 
   const river = new THREE.Vector3();
   /** 経路上の点を、重み w で川の中心の上へ寄せる。 */
@@ -103,6 +115,9 @@ export function createDirector(terrain: Terrain) {
     const w = overRiver(d);
     onRoute(distanceAt(t), w, out);
     out.y = THREE.MathUtils.lerp(out.y, WATER_LEVEL + cameraDepth(d), w);
+    // 水面がカメラの near 面を横切ると画面が割れるので、一瞬で通り抜ける
+    const above = out.y - WATER_LEVEL;
+    if (Math.abs(above) < 0.4) out.y = WATER_LEVEL + (above < 0 ? -0.4 : 0.4);
     return out;
   }
 
@@ -123,7 +138,7 @@ export function createDirector(terrain: Terrain) {
     return out;
   }
 
-  const bird: BirdState = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), tuck: 0, effort: 1 };
+  const bird: BirdState = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), tuck: 0, effort: 1, beat: 0 };
   const next = new THREE.Vector3();
   const gaze = new THREE.Vector3();
   const toTarget = new THREE.Vector3();
@@ -152,6 +167,8 @@ export function createDirector(terrain: Terrain) {
 
       // 飛び込みのあいだは鳥を追う
       const follow = Math.max(
+        // 巡航中も、鳥が画面の下へ外れない程度に視線を寄せる
+        0.75 * smoothstep(2, 0.5, d),
         smoothstep(-1.5, 2, d) * smoothstep(21, 16.5, d),
         // 浮上したあとも、寺を望みつつ鳥を画面に残す
         0.65 * smoothstep(16, 18, d),
@@ -163,10 +180,14 @@ export function createDirector(terrain: Terrain) {
       camera.rotateY(0.003 * (Math.sin(t * 1.9 + 2) + 0.6 * Math.sin(t * 4.3)));
       camera.rotateZ(0.012 * Math.sin(t * 0.9) + 0.003 * Math.sin(t * 3.7));
 
-      bird.tuck = smoothstep(1.6, 3.2, d) * smoothstep(6, 4.6, d) + 0.55 * smoothstep(4.6, 6, d) * smoothstep(16, 14.6, d);
-      const cruising = 0.25 + 0.75 * smoothstep(-0.5, 0.3, Math.sin(t * 0.7));
+      bird.tuck = smoothstep(1.6, 3.2, d) * smoothstep(6, 4.6, d) + 0.42 * smoothstep(4.6, 6, d) * smoothstep(16, 14.6, d);
+      // 数回羽ばたいては滑空する
+      const cruising = 0.03 + 0.85 * smoothstep(-0.55, 0.35, Math.sin(t * 1.25 + 0.6));
       // 浮上して空へ戻るあいだは力強く羽ばたく
-      bird.effort = Math.max(cruising * (1 - overRiver(d)), smoothstep(14.8, 16, d) * smoothstep(24, 20, d) * 1.3);
+      bird.effort = Math.max(cruising * (1 - overRiver(d)), smoothstep(14, 15.2, d) * smoothstep(23, 19.5, d) * 1.08);
+      // 水中では半ば畳んだ翼で水をかく
+      bird.effort = Math.max(bird.effort, 0.75 * smoothstep(5, 6.5, d) * smoothstep(15, 14, d));
+      bird.beat = sample(beats, t);
       return bird;
     },
   };

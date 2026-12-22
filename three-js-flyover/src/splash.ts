@@ -51,7 +51,7 @@ function particles(list: Particle[], gravity: number, look: "drop" | "mist" | "b
         gl_Position = projectionMatrix * view;
         // 露光のあいだに動いたぶんだけ、進む向きに伸ばす
         vec3 motion = mat3(viewMatrix) * (velocity + vec3(0.0, gravity * age, 0.0));
-        float streak = ${look === "drop" ? "length(motion.xy) * 0.016" : "0.0"};
+        float streak = ${look === "drop" ? "length(motion.xy) * 0.022" : "0.0"};
         vAlong = streak > 0.0 ? normalize(motion.xy) : vec2(1.0, 0.0);
         float size = timing.z${look === "mist" ? " * (1.0 + 1.6 * age)" : ""};
         vStretch = (size + streak) / size;
@@ -67,7 +67,7 @@ function particles(list: Particle[], gravity: number, look: "drop" | "mist" | "b
         q = vec2(dot(q, vAlong), dot(q, vec2(-vAlong.y, vAlong.x)) * vStretch);
         float r = length(q);
         ${look === "drop"
-          ? "float shape = smoothstep(1.0, 0.1, r) * 0.5;"
+          ? "float shape = smoothstep(1.0, 0.0, r) * 0.42;"
           : look === "mist"
           ? "float shape = pow(max(1.0 - r, 0.0), 1.5) * 0.035;"
           : "float shape = smoothstep(1.0, 0.85, r) * (0.06 + 0.55 * smoothstep(0.55, 0.95, r)) + 0.8 * smoothstep(0.16, 0.0, length(gl_PointCoord - 0.34));"}
@@ -129,16 +129,21 @@ export function createSplashes(director: Director) {
   for (const [event, strength] of [[DIVE.enter, 1], [DIVE.exit, 0.68]] as const) {
     const birth = director.start + event;
     const at = director.birdPosition(birth, new THREE.Vector3()).setY(WATER_LEVEL);
+    // 水は均一には散らず、何本もの筋になって跳ねる
     const drops: Particle[] = Array.from({ length: Math.round(9000 * strength ** 3) }, (_, i) => {
-      const angle = random(i, 1) * Math.PI * 2;
-      const column = i % 4 === 0;
-      const out = column ? random(i, 2) * 1.5 : 2 + random(i, 2) * 7;
+      const jet = Math.floor(random(i, 1) * 34);
+      const spread = (random(i, 2) + random(i, 18) - 1) * 0.16;
+      const angle = random(jet, 30) * Math.PI * 2 + spread;
+      const column = jet % 5 === 0;
+      // 筋の先端ほど速い
+      const reach = (0.45 + 0.55 * random(i, 3)) * (0.6 + 0.4 * random(jet, 31));
+      const out = (column ? 1.4 : 7.5) * reach;
       return {
         origin: at.clone().add(new THREE.Vector3(Math.cos(angle) * 0.8, 0, Math.sin(angle) * 0.8)),
-        velocity: new THREE.Vector3(Math.cos(angle) * out, (column ? 8 + 11 * random(i, 3) : 4 + 8 * random(i, 3)) * strength, Math.sin(angle) * out),
-        birth: birth + random(i, 4) * 0.25,
-        life: strength * (0.8 + 1.5 * random(i, 17)),
-        size: 0.012 + 0.075 * random(i, 5) ** 4,
+        velocity: new THREE.Vector3(Math.cos(angle) * out, ((column ? 15 : 10) * reach + spread * 4) * strength, Math.sin(angle) * out),
+        birth: birth + random(i, 4) * 0.14,
+        life: 0.8 + 1.5 * random(i, 17),
+        size: 0.007 + 0.05 * random(i, 5) ** 5,
       };
     });
     // 細かな飛沫が霧のように漂う
@@ -155,6 +160,19 @@ export function createSplashes(director: Director) {
     });
     group.add(particles(drops, -9.8, "drop", clock), particles(mist, -5, "mist", clock), ripples(at, birth, clock));
   }
+
+  // 飛び立った鳥の体から滴る水
+  const drips: Particle[] = Array.from({ length: 1500 }, (_, i) => {
+    const birth = director.start + DIVE.exit + 1.7 * random(i, 40) ** 1.6;
+    const origin = director.birdPosition(birth, new THREE.Vector3());
+    const velocity = director.birdPosition(birth + 0.05, new THREE.Vector3()).sub(origin).multiplyScalar(20 * 0.55);
+    origin.x += (random(i, 41) - 0.5) * 1.6;
+    origin.y -= 0.2 * random(i, 42);
+    origin.z += (random(i, 43) - 0.5) * 1.6;
+    velocity.y += (random(i, 44) - 0.6) * 1.5;
+    return { origin, velocity, birth, life: 1.6, size: 0.006 + 0.022 * random(i, 45) ** 3 };
+  });
+  group.add(particles(drips, -9.8, "drop", clock));
 
   // 水中で鳥が引く泡
   const trail = new THREE.Vector3();

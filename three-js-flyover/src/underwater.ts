@@ -68,22 +68,26 @@ function createRays(centers: THREE.Vector3[]): THREE.InstancedMesh {
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       varying float vSeed;
+      varying float vNear;
       void main() {
         vUv = uv;
         vSeed = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.11;
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vec4 view = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vNear = -view.z;
+        gl_Position = projectionMatrix * view;
       }
     `,
     fragmentShader: /* glsl */ `
       uniform float time;
       varying vec2 vUv;
       varying float vSeed;
+      varying float vNear;
       void main() {
         float across = pow(cos((vUv.x - 0.5) * 3.14159), 3.0);
         // 上下の端をぼかし、板の輪郭を見せない
         float along = smoothstep(0.0, 0.6, vUv.y) * smoothstep(1.0, 0.6, vUv.y);
         float pulse = 0.5 + 0.5 * sin(time * 0.9 + vSeed);
-        gl_FragColor = vec4(vec3(0.30, 0.62, 0.55) * across * along * pulse * 0.055, 1.0);
+        gl_FragColor = vec4(vec3(0.30, 0.62, 0.55) * across * along * pulse * smoothstep(4.0, 16.0, vNear) * 0.055, 1.0);
       }
     `,
   });

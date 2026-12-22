@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { broadleaf, conifer, leafCluster, needleBranch } from "./foliage.ts";
-import { fbm, noise } from "./noise.ts";
+import { fbm, noise, smoothstep } from "./noise.ts";
 import { shadeByTerrain, TEMPLE, type Terrain, WATER_LEVEL, WORLD_SIZE } from "./terrain.ts";
 
 const SPACING = 6.6;
@@ -72,9 +72,15 @@ export function createForest(renderer: THREE.WebGLRenderer, terrain: Terrain) {
       const chance = noise(x * 4.7, z * 4.7);
       if (chance < (open ? 0.55 : 0.08)) continue;
 
+      // 高い所ほど風当たりが強く、木は低くまばらになる。尾根の上にはほとんど生えない
+      const exposed = smoothstep(130, 300, y);
+      const around = (terrain.heightAt(x + 28, z) + terrain.heightAt(x - 28, z) + terrain.heightAt(x, z + 28) + terrain.heightAt(x, z - 28)) / 4;
+      const crest = smoothstep(1.5, 7, y - around);
+      if (chance < exposed * 0.45 + crest * (0.6 + 0.4 * exposed)) continue;
+
       const vigor = noise(x * 1.7, z * 1.7);
-      const size = open ? 1.5 + 4 * vigor * vigor : (9 + 15 * fbm(x / 90 + 7, z / 90, 3)) * (0.55 + 0.75 * vigor);
-      const girth = 0.85 + 0.35 * noise(x * 2.9 + 9, z * 2.9);
+      const size = open ? 1.5 + 4 * vigor * vigor : (9 + 15 * fbm(x / 90 + 7, z / 90, 3)) * (0.55 + 0.75 * vigor) * (1 - 0.55 * exposed);
+      const girth = 0.85 + 0.45 * exposed + 0.35 * noise(x * 2.9 + 9, z * 2.9);
       // 広葉樹は低い場所にまとまって生える
       const species: Species = open || (fbm(x / 170 + 90, z / 170, 3) + (chance - 0.5) * 0.16 > 0.5 && y < 190) ? "broadleaf" : "conifer";
 

@@ -34,10 +34,11 @@ Space キーで一時停止と再開、下の再生バーで場面の移動が�
 | `src/temple.ts` | 本堂・三重塔・門の形状生成 |
 | `src/bird.ts` | カメラの前を飛ぶ白鷺と羽ばたき |
 | `src/loft.ts` | 断面をつないで鳥や魚の胴体を作る処理 |
-| `src/feathers.ts` | 羽根のテクスチャと、翼・尾の形状 |
+| `src/wing.ts` | しなって羽ばたく翼と尾の形状 |
+| `src/feathers.ts` | 羽根のテクスチャと材質 |
 | `src/director.ts` | カメラと鳥の動き、飛び込みの演出 |
 | `src/underwater.ts` | 水中から見た水面、光の筋、川底 |
-| `src/fish.ts` | 魚の形状と群れ |
+| `src/fish.ts` | 魚の形状と、群れの泳ぎの計算 |
 | `src/splash.ts` | 水しぶき、波紋、泡 |
 | `src/main.ts` | 描画の初期化とループ |
 

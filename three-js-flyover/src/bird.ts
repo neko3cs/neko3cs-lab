@@ -2,38 +2,9 @@ import * as THREE from "three";
 import { noiseGlsl } from "./atmosphere.ts";
 import type { BirdState } from "./director.ts";
 import { createCaughtFish } from "./fish.ts";
-import { featherGeometry, featherMaterial, innerWing, outerWing, tailFan } from "./feathers.ts";
-import { loft, type Section } from "./loft.ts";
-
-/** 翼の前縁を覆う、腕の丸み。 */
-function arm(side: number, length: number, from: number, to: number, material: THREE.Material) {
-  const sections: Section[] = [
-    [0, 0, 0.05, 0.03],
-    [length * 0.35, 0.004, 0.062, 0.034],
-    [length * 0.75, 0.002, 0.048, 0.026],
-    [length, 0, 0.022, 0.014],
-  ];
-  const geometry = loft(sections, 24, 14);
-  // 羽根と同じ上向きの法線に寄せ、下から見ても腕だけ黒く浮かないようにする
-  const normal = geometry.getAttribute("normal");
-  for (let k = 0; k < normal.count; k++) normal.setXYZ(k, normal.getX(k) * 0.3, 1, normal.getZ(k) * 0.3);
-  geometry.normalizeNormals();
-  const mesh = new THREE.Mesh(geometry, material);
-  // 断面を並べる z 軸を、翼の外側へ向ける
-  mesh.rotation.y = side * (Math.PI / 2 + Math.atan2(from - to, length));
-  mesh.position.set(0, 0.035, from);
-  return mesh;
-}
-
-function wing(side: number, material: THREE.Material, down: THREE.Material) {
-  const shoulder = new THREE.Group();
-  shoulder.position.set(side * 0.14, 0.08, 0);
-  const elbow = new THREE.Group();
-  elbow.position.x = side * 0.85;
-  shoulder.add(new THREE.Mesh(featherGeometry(innerWing, side), material), arm(side, 0.88, 0.44, 0.46, down), elbow);
-  elbow.add(new THREE.Mesh(featherGeometry(outerWing, side), material), arm(side, 0.86, 0.46, 0.12, down));
-  return { side, shoulder, elbow };
-}
+import { featherMaterial } from "./feathers.ts";
+import { loft } from "./loft.ts";
+import { createTail, createWing } from "./wing.ts";
 
 /** 体を覆う羽毛。根元から先へ重なる小さな羽の筋を、濃淡と凹凸で表す。 */
 function plumage() {
@@ -102,7 +73,7 @@ export function createBird() {
   }
 
   const feathers = featherMaterial();
-  const tail = new THREE.Mesh(featherGeometry(tailFan), feathers);
+  const tail = createTail(feathers);
 
   for (const x of [-0.06, 0.06]) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.85, 8).rotateX(Math.PI / 2), dark);
@@ -110,35 +81,34 @@ export function createBird() {
     bird.add(leg);
   }
 
-  const wings = [wing(1, feathers, down), wing(-1, feathers, down)];
-  bird.add(body, beak, tail, ...wings.map((w) => w.shoulder));
+  const wings = [createWing(1, feathers, down), createWing(-1, feathers, down)];
+  bird.add(body, beak, tail, ...wings.map((wing) => wing.object));
   bird.scale.setScalar(1.5);
 
   // 捕まえた魚はくちばしにくわえて運ぶ
   const catchOfTheDay = createCaughtFish();
-  catchOfTheDay.position.set(0, 0.15, 1.5);
-  bird.add(catchOfTheDay);
+  catchOfTheDay.object.position.set(0, 0.15, 1.5);
+  bird.add(catchOfTheDay.object);
 
   const forward = new THREE.Vector3();
   const target = new THREE.Vector3();
 
   return {
     object: bird,
-    update({ position, velocity, tuck, effort }: BirdState, seconds: number, hasFish: boolean) {
-      const phase = seconds * Math.PI * 2 * 1.4;
-      for (const { side, shoulder, elbow } of wings) {
-        const flap = effort * (1 - tuck);
-        shoulder.rotation.set(0, side * tuck * 1.15, side * (0.1 * (1 - tuck) + 0.55 * flap * Math.sin(phase)));
-        elbow.rotation.set(0, side * tuck * 0.75, side * (-0.05 * (1 - tuck) + 0.5 * flap * Math.sin(phase - 1.1)));
-      }
+    update({ position, velocity, tuck, effort, beat }: BirdState, seconds: number, hasFish: boolean) {
+      for (const wing of wings) wing.pose({ beat, effort, tuck });
+      const power = effort * (1 - tuck);
+      const stroke = Math.sin(beat * Math.PI * 2);
       bird.position.copy(position);
-      bird.position.y -= 0.12 * effort * Math.sin(phase);
+      // 打ち下ろしで体が持ち上がり、打ち上げで沈む
+      bird.position.y -= 0.1 * power * stroke;
       forward.copy(velocity).normalize();
       // 水平飛行では少し頭を下げて、翼の上面を見せる
-      forward.y -= 0.16 * (1 - Math.abs(forward.y));
+      forward.y -= 0.16 * (1 - Math.abs(forward.y)) + 0.035 * power * stroke;
       bird.lookAt(target.copy(bird.position).add(forward));
-      bird.rotateZ(0.12 * Math.sin(seconds * 0.23 + 1.3) * (1 - tuck));
-      catchOfTheDay.visible = hasFish;
+      bird.rotateZ((0.1 * Math.sin(seconds * 0.61 + 1.3) + 0.03 * Math.sin(seconds * 1.7)) * (1 - tuck));
+      catchOfTheDay.object.visible = hasFish;
+      if (hasFish) catchOfTheDay.update(seconds);
     },
   };
 }
