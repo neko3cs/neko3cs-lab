@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { sunDirection } from "./atmosphere.ts";
+import { noiseGlsl, sunDirection } from "./atmosphere.ts";
 import { clamp01, fbm, ridged, smoothstep } from "./noise.ts";
 
 export const WORLD_SIZE = 6000;
@@ -22,6 +22,36 @@ function rawHeight(x: number, z: number): number {
   const meander = (fbm(x / 260 + 3, z / 260, 3) - 0.5) * 220;
   const river = smoothstep(75, 18, Math.abs(Math.hypot(x, z) - valleyRadius(Math.atan2(z, x)) + meander));
   return ground + (-4 - ground) * river;
+}
+
+/** 頂点色に、画素単位の色むらと凹凸を重ねる。 */
+function groundMaterial(): THREE.Material {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vGround;\nvarying float vSteep;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = position;\nvSteep = 1.0 - normal.y;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+        varying vec3 vGround;
+        varying float vSteep;
+        ${noiseGlsl}
+        float grain(vec2 p) {
+          return valueNoise(p / 31.0) * 0.5 + valueNoise(p / 9.0) * 0.32 + valueNoise(p / 2.3) * 0.18;
+        }
+        // 急斜面には横向きの地層、緩い場所には草むらのむらを出す
+        float surface(vec3 p) {
+          float strata = valueNoise(vec2(p.y / 6.0 + valueNoise(p.xz / 40.0) * 3.0, (p.x + p.z) / 90.0));
+          return mix(grain(p.xz), strata * 0.3 + grain(p.xz + p.y) * 0.7, smoothstep(0.2, 0.45, vSteep));
+        }`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        diffuseColor.rgb *= 0.45 + 1.1 * surface(vGround);`)
+      .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
+        float bumpBase = surface(vGround);
+        vec2 bump = vec2(surface(vGround + vec3(2.0, 0.0, 0.0)) - bumpBase, surface(vGround + vec3(0.0, 0.0, 2.0)) - bumpBase);
+        normal = normalize(normal - (viewMatrix * vec4(bump.x, 0.0, bump.y, 0.0)).xyz * 2.2);`);
+  };
+  return material;
 }
 
 export interface Terrain {
@@ -94,11 +124,12 @@ export function createTerrain(): Terrain {
       .lerp(meadow, smoothstep(45, 20, heights[k]) * fbm(x / 60, z / 60, 3))
       .lerp(shore, smoothstep(WATER_LEVEL + 7, WATER_LEVEL + 1, heights[k]))
       .lerp(rock, smoothstep(0.66, 0.48, normal.getY(k) + (fbm(x / 25, z / 25, 3) - 0.5) * 0.2))
-      .multiplyScalar(0.45 + 0.55 * sun[k]);
+      .multiplyScalar(0.65 + 0.35 * sun[k]);
     color.toArray(colors, k * 3);
   }
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const mesh = new THREE.Mesh(geometry, groundMaterial());
+  mesh.castShadow = mesh.receiveShadow = true;
   return { mesh, heightAt, sunAt: (x, z) => sample(sun, x, z) };
 }

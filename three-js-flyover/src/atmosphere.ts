@@ -34,7 +34,7 @@ const toOutput = /* glsl */ `
 const hazeColor = /* glsl */ `
   vec3 hazeColor(vec3 ray) {
     float toSun = max(dot(ray, vec3(${sunDirection.toArray().join(", ")})), 0.0);
-    vec3 cool = vec3(0.66, 0.74, 0.80);
+    vec3 cool = vec3(0.60, 0.70, 0.82);
     vec3 warm = vec3(0.96, 0.87, 0.72);
     return mix(cool, warm, pow(toSun, 3.0));
   }
@@ -67,12 +67,12 @@ export function installHeightFog(): void {
     #ifdef USE_FOG
       vec3 fogRay = vFogWorld - cameraPosition;
       float fogDistance = length(fogRay);
-      float falloff = 1.0 / 70.0;
+      float falloff = 1.0 / 38.0;
       float rise = fogRay.y * falloff;
       // 視線に沿って「高さで指数減衰する密度」を積分する
       float integral = abs(rise) > 0.001 ? (1.0 - exp(-rise)) / rise : 1.0;
-      float mist = 0.0042 * exp(-max(cameraPosition.y - 20.0, 0.0) * falloff) * integral * fogDistance;
-      float haze = 0.00012 * fogDistance;
+      float mist = 0.0017 * exp(-max(cameraPosition.y - 20.0, 0.0) * falloff) * integral * fogDistance;
+      float haze = 0.000055 * fogDistance;
       float fogAmount = 1.0 - exp(-(mist + haze));
       gl_FragColor.rgb = mix(gl_FragColor.rgb, displayToOutput(hazeColor(fogRay / fogDistance)), fogAmount);
     #endif

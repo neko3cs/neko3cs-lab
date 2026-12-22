@@ -1,16 +1,19 @@
 import * as THREE from "three";
-import { createSky, installHeightFog, sunDirection, time } from "./atmosphere.ts";
+import { createSky, installHeightFog, time } from "./atmosphere.ts";
 import { createFlight } from "./flight.ts";
 import { createForest } from "./forest.ts";
+import { createPost } from "./post.ts";
+import { createSun } from "./sun.ts";
 import { createTerrain, WATER_LEVEL, WORLD_SIZE } from "./terrain.ts";
 import { createWater } from "./water.ts";
 
 installHeightFog();
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer();
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -18,9 +21,8 @@ scene.fog = new THREE.Fog(0xffffff); // 霧を有効にするためだけの指�
 
 const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 1, 30000);
 
-const sunLight = new THREE.DirectionalLight(0xffd39a, 3.8);
-sunLight.position.copy(sunDirection);
-scene.add(sunLight, new THREE.HemisphereLight(0xa9c6ee, 0x1c2214, 0.9));
+const sun = createSun();
+scene.add(...sun.objects, new THREE.HemisphereLight(0x9fc0f0, 0x2c3420, 1.7));
 
 const terrain = createTerrain();
 const forest = createForest(terrain);
@@ -30,6 +32,7 @@ const water = createWater(WORLD_SIZE);
 water.position.y = WATER_LEVEL;
 scene.add(sky, terrain.mesh, water, forest.group);
 const fly = createFlight(terrain);
+const post = createPost(renderer, scene, camera);
 
 // 水面の反射はぼやけるので、反射を描くあいだは木を簡略化する
 const renderReflection = water.onBeforeRender;
@@ -43,6 +46,7 @@ window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  post.resize();
 });
 
 let paused = false;
@@ -60,5 +64,6 @@ renderer.setAnimationLoop((now) => {
   fly(camera, seconds);
   sky.position.copy(camera.position);
   forest.update(camera);
-  renderer.render(scene, camera);
+  sun.follow(camera);
+  post.render();
 });

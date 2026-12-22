@@ -10,7 +10,7 @@ export function createFlight(terrain: Terrain) {
     const radius = valleyRadius(angle);
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
-    return new THREE.Vector3(x, terrain.heightAt(x, z) + 105 + 45 * Math.sin(angle * 4), z);
+    return new THREE.Vector3(x, terrain.heightAt(x, z) + 85 + 35 * Math.sin(angle * 4), z);
   });
   const path = new THREE.CatmullRomCurve3(points, true);
   const length = path.getLength();

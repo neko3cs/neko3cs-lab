@@ -22,7 +22,10 @@ Space キーで一時停止と再開ができます。
 | `src/terrain.ts` | 地形と川床の生成、日なた・日陰の事前計算 |
 | `src/atmosphere.ts` | 空と流れる雲、低い場所ほど濃くなる霧 |
 | `src/water.ts` | 周囲の映り込みと波のある水面 |
-| `src/forest.ts` | 木の形状生成、`InstancedMesh` による配置、距離に応じた切り替え |
+| `src/foliage.ts` | 葉のテクスチャと木の形状の生成 |
+| `src/forest.ts` | `InstancedMesh` による配置、距離に応じた切り替え |
+| `src/sun.ts` | 太陽光と影 |
+| `src/post.ts` | bloom と色調整 |
 | `src/flight.ts` | 谷を一周するカメラ経路 |
 | `src/main.ts` | 描画の初期化とループ |
 
