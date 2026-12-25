@@ -32,7 +32,7 @@ public sealed record BenchmarkSettings
         $"TrustServerCertificate=True;Encrypt=False;Min Pool Size={Concurrency};Max Pool Size={Math.Max(100, Concurrency * 2)};Connect Timeout=30;";
 
     public string GetSqliteConnectionString() =>
-        $"Data Source={SqlitePath};Mode=ReadWriteCreate;Cache=Default;Pooling=True;Default Timeout=60;";
+        $"Data Source={SqlitePath};Mode=ReadWriteCreate;Cache=Default;Pooling=True;Default Timeout=120;";
 
     public static BenchmarkSettings FromEnvironment() => new()
     {

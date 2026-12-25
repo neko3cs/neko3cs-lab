@@ -3,11 +3,8 @@ using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Diagnosers;
 using BenchmarkDotNet.Engines;
 using BenchmarkDotNet.Environments;
-using BenchmarkDotNet.Exporters;
-using BenchmarkDotNet.Exporters.Csv;
 using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Order;
-using BenchmarkDotNet.Toolchains.InProcess.Emit;
 
 namespace SqlBenchmark;
 
@@ -18,11 +15,11 @@ public sealed class BenchmarkConfig : ManualConfig
         int warmupCount = int.TryParse(Environment.GetEnvironmentVariable("BENCH_WARMUP"), out int w) && w >= 0 ? w : 1;
         int iterationCount = int.TryParse(Environment.GetEnvironmentVariable("BENCH_ITERATIONS"), out int it) && it > 0 ? it : 3;
 
-        // RunStrategy.Monitoring is recommended for long-running macro-benchmarks (6M rows / 40 concurrent connections)
+        // Use default out-of-process toolchain with RunStrategy.Monitoring so long-running
+        // 6M-row macro-benchmarks do not hit InProcessEmitToolchain's 5-minute timeout.
         AddJob(Job.Default
             .WithStrategy(RunStrategy.Monitoring)
             .WithRuntime(CoreRuntime.Core10_0)
-            .WithToolchain(InProcessEmitToolchain.Instance)
             .WithGcServer(true)
             .WithGcConcurrent(true)
             .WithWarmupCount(warmupCount)
@@ -31,10 +28,6 @@ public sealed class BenchmarkConfig : ManualConfig
             .WithUnrollFactor(1));
 
         AddDiagnoser(MemoryDiagnoser.Default);
-
-        AddExporter(MarkdownExporter.GitHub);
-        AddExporter(HtmlExporter.Default);
-        AddExporter(CsvExporter.Default);
 
         AddColumnProvider(DefaultColumnProviders.Instance);
         AddColumn(StatisticColumn.Min);

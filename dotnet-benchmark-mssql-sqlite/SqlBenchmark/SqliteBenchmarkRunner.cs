@@ -110,42 +110,38 @@ public sealed class SqliteBenchmarkRunner : IDbBenchmarkRunner
                     {
                         try
                         {
-                            await ExecuteNonQueryAsync(conn, "BEGIN IMMEDIATE;", ct);
-                            try
-                            {
-                                pWorker.Value = workerId;
-                                pCreatedAt.Value = nowIso;
+                            using var tx = conn.BeginTransaction(deferred: false);
+                            cmd.Transaction = tx;
+                            pWorker.Value = workerId;
+                            pCreatedAt.Value = nowIso;
 
-                                for (int i = 0; i < currentBatch; i++)
-                                {
-                                    long id = startId + written + i;
-                                    pId.Value = id;
-                                    pCategory.Value = (int)(id % 100);
-                                    pAmount.Value = (id * 17) % 100_000;
-                                    pPayload.Value = $"payload-worker-{workerId:D2}-row-{id:D10}";
-                                    await cmd.ExecuteNonQueryAsync(ct);
-                                }
-
-                                await ExecuteNonQueryAsync(conn, "COMMIT;", ct);
-                            }
-                            catch
+                            for (int i = 0; i < currentBatch; i++)
                             {
-                                try { await ExecuteNonQueryAsync(conn, "ROLLBACK;", ct); } catch { }
-                                throw;
+                                long id = startId + written + i;
+                                pId.Value = id;
+                                pCategory.Value = (int)(id % 100);
+                                pAmount.Value = (id * 17) % 100_000;
+                                pPayload.Value = $"payload-worker-{workerId:D2}-row-{id:D10}";
+                                cmd.ExecuteNonQuery();
                             }
+
+                            tx.Commit();
+                            cmd.Transaction = null;
 
                             sw.Stop();
                             latency.Record(sw.Elapsed.TotalMilliseconds);
                             break;
                         }
-                        catch (SqliteException ex) when (IsBusyOrLocked(ex) && attempts < 20)
+                        catch (SqliteException ex) when (IsBusyOrLocked(ex) && attempts < 50)
                         {
+                            cmd.Transaction = null;
                             attempts++;
                             Interlocked.Increment(ref retryCount);
-                            await Task.Delay(Random.Shared.Next(5, 30) * Math.Min(attempts, 10), ct);
+                            await Task.Delay(Random.Shared.Next(10, 50) * Math.Min(attempts, 10), ct);
                         }
                         catch
                         {
+                            cmd.Transaction = null;
                             Interlocked.Increment(ref errorCount);
                             throw;
                         }
@@ -483,7 +479,7 @@ public sealed class SqliteBenchmarkRunner : IDbBenchmarkRunner
         var conn = new SqliteConnection(_connectionString);
         await conn.OpenAsync(ct);
         await ExecuteNonQueryAsync(conn,
-            "PRAGMA busy_timeout = 60000; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY;",
+            "PRAGMA busy_timeout = 120000; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY;",
             ct);
         return conn;
     }

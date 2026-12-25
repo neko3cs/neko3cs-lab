@@ -20,12 +20,16 @@ public class ReadAndMixedBenchmarks
             _settings with { SqlServerWriteMode = SqlServerWriteMode.BulkCopy });
         _sqliteRunner = new SqliteBenchmarkRunner(_settings);
 
-        // Seed both databases once before running Read / PointLookup / Mixed benchmarks
-        _sqlServerRunner.InitializeAsync().GetAwaiter().GetResult();
-        _sqlServerRunner.RunConcurrentWriteAsync().GetAwaiter().GetResult();
+        bool skipSeed = bool.TryParse(Environment.GetEnvironmentVariable("BENCH_SKIP_SEED"), out bool s) && s;
+        if (!skipSeed)
+        {
+            // Seed both databases once before running Read / PointLookup / Mixed benchmarks
+            _sqlServerRunner.InitializeAsync().GetAwaiter().GetResult();
+            _sqlServerRunner.RunConcurrentWriteAsync().GetAwaiter().GetResult();
 
-        _sqliteRunner.InitializeAsync().GetAwaiter().GetResult();
-        _sqliteRunner.RunConcurrentWriteAsync().GetAwaiter().GetResult();
+            _sqliteRunner.InitializeAsync().GetAwaiter().GetResult();
+            _sqliteRunner.RunConcurrentWriteAsync().GetAwaiter().GetResult();
+        }
     }
 
     [GlobalCleanup]

@@ -168,13 +168,15 @@ public sealed class SqlServerBenchmarkRunner : IDbBenchmarkRunner
             {
                 try
                 {
-                    using var bulkCopy = new SqlBulkCopy(conn)
+                    await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
+                    using var bulkCopy = new SqlBulkCopy(conn, SqlBulkCopyOptions.Default, tx)
                     {
                         DestinationTableName = "dbo.BenchmarkRecords",
                         BatchSize = currentBatch,
-                        BulkCopyTimeout = 120
+                        BulkCopyTimeout = 180
                     };
                     await bulkCopy.WriteToServerAsync(table, ct);
+                    await tx.CommitAsync(ct);
                     sw.Stop();
                     latency.Record(sw.Elapsed.TotalMilliseconds);
                     break;
