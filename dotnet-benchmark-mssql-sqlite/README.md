@@ -75,6 +75,22 @@
    - `Mixed R/W` ではスループット自体はインプロセスの SQLite が優位（4.99 秒 vs 25.94 秒）でしたが、SQLite は単一ライター制約によりイテレーション間のばらつき（`StdDev = 2,236.85 ms`, Min 2.40 秒〜Max 6.34 秒）が大きくなりました。
    - SQL Server は `StdDev = 576.10 ms`（約 2.2%）と非常に安定したレイテンシを維持しており、複数プロセス・複数ホストからの同時書き込みや高い書き込み並行性が求められる構成では SQL Server が有利です。
 
+### MSIX 配布を想定した SQLite 採用判断
+
+MSIX パッケージで簡単に導入したいデスクトップ／ローカル完結型アプリでは、**単一マシン内で完結する構成であれば SQLite の採用は非常に有力**です。
+
+- **SQLite を採用するメリット**
+  - **性能面で見劣りしない**: 600 万件・40 同時接続の計測でも、単一ノード内では Write / RangeRead / PointLookup / Mixed R/W の全シナリオで SQLite (WAL) が SQL Server を上回った。
+  - **MSIX との相性が抜群**: Docker や SQL Server Express / LocalDB などの外部サービス・別インストーラが不要で、DLL 同梱だけで 1 クリック導入できる。ポート競合や常駐メモリ（SQL Server は最低 2GB 程度）も発生せず、`VACUUM INTO` や Online Backup API で単一ファイルバックアップも容易。
+- **採用前に確認すべき前提条件**
+  - **複数 PC からのネットワーク共有（SMB 等）は非推奨**: 40 同時接続が「同一マシン内のスレッド／プロセス」であれば問題ないが、別々の PC から共有フォルダ上の `.db` ファイルへ同時アクセスする構成はファイルロック破損や極端な遅延を招くため、その場合は SQL Server 等のクライアント/サーバー型 DB を選ぶべき。
+  - **高頻度な同時書き込みのばらつき**: WAL モードでも書き込みは単一ライターに直列化されるため、40 接続すべてが常時高頻度で書き込むワークロードではテールレイテンシが伸びやすい。
+- **MSIX × SQLite で安定稼働させる設計ポイント**
+  - **DB 配置先**: MSIX のインストールディレクトリは読み取り専用のため、`ApplicationData.Current.LocalFolder`（または `%LOCALAPPDATA%`）配下に配置する。
+  - **推奨 PRAGMA / トランザクション**: `PRAGMA journal_mode = WAL;`、`PRAGMA synchronous = NORMAL;`、`PRAGMA busy_timeout = 30000;` 以上を設定し、書き込み時は `BeginTransaction(deferred: false)`（`BEGIN IMMEDIATE`）を使う。
+  - **書き込みの直列化（Single Writer パターン）**: アプリ内で `System.Threading.Channels.Channel<T>` 等の書き込み専用ワーカーを 1 本挟んでバッチコミットすると、`SQLITE_BUSY` やレイテンシのばらつきをほぼ解消できる。
+  - **WAL のチェックポイント**: 大量書き込み後の `-wal` ファイル肥大化を防ぐため、アイドル時や終了時に `PRAGMA wal_checkpoint(TRUNCATE);` を実行する。
+
 ---
 
 ## 実行手順
