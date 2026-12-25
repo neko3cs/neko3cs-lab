@@ -5,10 +5,10 @@ namespace SqlBenchmark;
 
 public sealed class SqliteBenchmarkRunner : IDbBenchmarkRunner
 {
-    private readonly BenchmarkConfig _config;
+    private readonly BenchmarkSettings _config;
     private readonly string _connectionString;
 
-    public SqliteBenchmarkRunner(BenchmarkConfig config)
+    public SqliteBenchmarkRunner(BenchmarkSettings config)
     {
         _config = config;
         _connectionString = config.GetSqliteConnectionString();

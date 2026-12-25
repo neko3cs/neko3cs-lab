@@ -7,10 +7,10 @@ namespace SqlBenchmark;
 
 public sealed class SqlServerBenchmarkRunner : IDbBenchmarkRunner
 {
-    private readonly BenchmarkConfig _config;
+    private readonly BenchmarkSettings _config;
     private readonly string _connectionString;
 
-    public SqlServerBenchmarkRunner(BenchmarkConfig config)
+    public SqlServerBenchmarkRunner(BenchmarkSettings config)
     {
         _config = config;
         _connectionString = config.GetSqlServerConnectionString();
