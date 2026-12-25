@@ -1,0 +1,9 @@
+bin/
+obj/
+BenchmarkDotNet.Artifacts/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+.vs/
+.idea/
