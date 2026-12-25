@@ -87,9 +87,13 @@ MSIX パッケージで簡単に導入したいデスクトップ／ローカル
   - **高頻度な同時書き込みのばらつき**: WAL モードでも書き込みは単一ライターに直列化されるため、40 接続すべてが常時高頻度で書き込むワークロードではテールレイテンシが伸びやすい。
 - **MSIX × SQLite で安定稼働させる設計ポイント**
   - **DB 配置先**: MSIX のインストールディレクトリは読み取り専用のため、`ApplicationData.Current.LocalFolder`（または `%LOCALAPPDATA%`）配下に配置する。
-  - **推奨 PRAGMA / トランザクション**: `PRAGMA journal_mode = WAL;`、`PRAGMA synchronous = NORMAL;`、`PRAGMA busy_timeout = 30000;` 以上を設定し、書き込み時は `BeginTransaction(deferred: false)`（`BEGIN IMMEDIATE`）を使う。
-  - **書き込みの直列化（Single Writer パターン）**: アプリ内で `System.Threading.Channels.Channel<T>` 等の書き込み専用ワーカーを 1 本挟んでバッチコミットすると、`SQLITE_BUSY` やレイテンシのばらつきをほぼ解消できる。
+  - **推奨 PRAGMA / トランザクション**: `PRAGMA journal_mode = WAL;`、`PRAGMA synchronous = NORMAL;`（1 件の欠損も許さない業務データの場合は `FULL`＋バッチコミット）、`PRAGMA busy_timeout = 30000;` 以上を設定し、書き込み時は `BeginTransaction(deferred: false)`（`BEGIN IMMEDIATE`）を使う。
+  - **書き込みの直列化（Single Writer パターン）**: アプリ内で `SemaphoreSlim(1, 1)` や `System.Threading.Channels.Channel<T>` + `BackgroundService` 等の書き込み専用ワーカーを 1 本挟んでバッチコミットすると、`SQLITE_BUSY` やレイテンシのばらつきをほぼ解消できる。
   - **WAL のチェックポイント**: 大量書き込み後の `-wal` ファイル肥大化を防ぐため、アイドル時や終了時に `PRAGMA wal_checkpoint(TRUNCATE);` を実行する。
+  - **稼働中のオンラインバックアップ**: WAL 稼働中の単純ファイルコピーは不整合の原因になるため、バックアップは必ず `VACUUM INTO 'backup.db'` または `SqliteConnection.BackupDatabase()` を使用する。
+- **想定構成（単一 PC 上の ASP.NET Core を窓口とする LAN 公開構成）での評価**
+  - 業務用ノート PC 上で MSIX 配布の ASP.NET Core アプリを複数 PC からのアクセス窓口とし、SQLite へは同一 PC 内の単一 ASP.NET Core プロセスのみからアクセスする構成は、SQLite の弱点（SMB 越しのロック競合）を完全に回避しつつ導入・省メモリの利点を最大化できる最適解となる。
+  - LAN 内の他 PC から Kestrel への着信を許可するため、`Package.appxmanifest` の権限（`privateNetworkClientServer` / `runFullTrust`）、Windows ファイアウォールの受信規則、およびサーバー役 PC のスリープ設定をあわせて設計する。
 
 ---
 
